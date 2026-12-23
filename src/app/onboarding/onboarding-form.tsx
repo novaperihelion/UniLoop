@@ -1,0 +1,86 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { motion } from "motion/react";
+import { saveProfileAction } from "@/app/profile/actions";
+
+export function OnboardingForm({ initialName, initialPhone }: { initialName: string; initialPhone: string }) {
+  const router = useRouter();
+  const [name, setName] = useState(initialName);
+  const [phone, setPhone] = useState(initialPhone);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    startTransition(async () => {
+      const res = await saveProfileAction(name, phone);
+      if (!res.ok) {
+        setError(res.error ?? "Could not save profile.");
+        return;
+      }
+      router.push("/");
+      router.refresh();
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div>
+        <label htmlFor="full-name" className="block text-sm font-semibold">
+          Your name
+        </label>
+        <input
+          id="full-name"
+          type="text"
+          required
+          minLength={2}
+          maxLength={60}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="e.g. Asha Verma"
+          className="mt-1.5 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 text-base outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+        />
+      </div>
+
+      <div>
+        <label htmlFor="phone" className="block text-sm font-semibold">
+          Mobile number (India)
+        </label>
+        <div className="mt-1.5 flex items-center rounded-2xl border border-[var(--border)] bg-[var(--bg)] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)]">
+          <span className="pl-4 text-sm font-medium text-[var(--ink-muted)]">+91</span>
+          <input
+            id="phone"
+            type="tel"
+            inputMode="numeric"
+            required
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="98765 43210"
+            className="h-12 w-full bg-transparent px-3 text-base outline-none"
+          />
+        </div>
+        <p className="mt-1.5 text-xs text-[var(--ink-muted)]">
+          Private by default: only visible to students who are in the same ride with you.
+        </p>
+      </div>
+
+      {error && (
+        <div role="alert" className="rounded-2xl bg-[var(--danger-soft)] px-4 py-3 text-xs font-medium text-[var(--danger)]">
+          {error}
+        </div>
+      )}
+
+      <motion.button
+        type="submit"
+        disabled={pending}
+        whileTap={{ scale: 0.98 }}
+        className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
+      >
+        {pending ? "Saving…" : "Save and explore rides"}
+      </motion.button>
+    </form>
+  );
+}

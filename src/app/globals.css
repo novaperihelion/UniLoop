@@ -1,26 +1,64 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #faf9f7;
+  --surface: #ffffff;
+  --surface-muted: #f3f0eb;
+  --ink: #1d1b18;
+  --ink-muted: #6e685f;
+  --border: #e8e3dc;
+  --accent: #e05a3f;
+  --accent-hover: #c94a30;
+  --accent-soft: #fdece8;
+  --success: #2a7f5b;
+  --success-soft: #e7f5ee;
+  --warning: #b86e00;
+  --warning-soft: #fef4e0;
+  --danger: #c63838;
+  --danger-soft: #fdecec;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg);
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Soft card shadow matching Pinterest-style floating cards */
+.card-shadow {
+  box-shadow: 0 2px 12px rgba(29, 27, 24, 0.05), 0 1px 2px rgba(29, 27, 24, 0.04);
+}
+
+.card-shadow-lg {
+  box-shadow: 0 12px 32px rgba(29, 27, 24, 0.1), 0 2px 6px rgba(29, 27, 24, 0.05);
+}
+
+/* Safe-area padding for phones with bottom home indicators */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

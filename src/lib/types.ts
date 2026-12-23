@@ -1,0 +1,76 @@
+// TypeScript shapes of the rows our database returns.
+
+export type RideStatus = "OPEN" | "FULL" | "COMPLETED" | "CANCELLED";
+export type PlaceKind = "CAMPUS" | "AIRPORT" | "RAILWAY";
+export type ReportReason = "NO_SHOW" | "RUDE" | "SPAM" | "OTHER";
+
+export interface Place {
+  id: string;
+  name: string;
+  short_name: string;
+  kind: PlaceKind;
+  sort_order: number;
+}
+
+export interface MyProfile {
+  id: string;
+  full_name: string | null;
+  email: string;
+  phone: string | null;
+  role: "student" | "admin";
+  is_demo: boolean;
+  is_blocked: boolean;
+  no_show_count: number;
+}
+
+/** One row of the ride_feed view. */
+export interface Ride {
+  id: string;
+  from_place: string;
+  to_place: string;
+  depart_at: string; // ISO timestamp (UTC)
+  seats_total: number;
+  member_count: number;
+  seats_left: number;
+  est_fare: number;
+  share_now: number;
+  share_if_join: number;
+  status: RideStatus;
+  note: string | null;
+  creator_id: string;
+  creator_name: string | null;
+  creator_no_shows: number;
+  time_version: number;
+  created_at: string;
+  i_am_member: boolean;
+}
+
+/** One row of the my_ride_feed view (a ride I'm in). */
+export interface MyRide extends Ride {
+  joined_at: string;
+  confirmed_at: string | null;
+  accepted_version: number;
+  needs_time_accept: boolean;
+  needs_confirm: boolean;
+}
+
+export interface RideMember {
+  user_id: string;
+  full_name: string;
+  phone: string;
+  is_creator: boolean;
+  joined_at: string;
+  confirmed: boolean;
+  accepted_current_time: boolean;
+  no_show_count: number;
+}
+
+export interface AppNotification {
+  id: number;
+  ride_id: string | null;
+  kind: string;
+  title: string;
+  body: string;
+  read_at: string | null;
+  created_at: string;
+}
