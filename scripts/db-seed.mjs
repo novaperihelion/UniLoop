@@ -3,8 +3,11 @@
 // reseed_demo_data() so judges see fresh rides immediately.
 // Usage: npm run db:seed
 
-import "dotenv/config";
+import dotenv from "dotenv";
 import { createClient } from "@supabase/supabase-js";
+
+dotenv.config({ path: ".env.local" });
+dotenv.config();
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;

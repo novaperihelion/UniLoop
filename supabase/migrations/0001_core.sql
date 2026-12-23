@@ -241,7 +241,8 @@ end $$;
 create function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
-  v_demo   boolean := coalesce((new.raw_app_meta_data ->> 'is_demo')::boolean, false);
+  v_demo   boolean := coalesce((new.raw_app_meta_data ->> 'is_demo')::boolean, false)
+                      or lower(split_part(new.email, '@', 2)) = 'demo.example.com';
   v_domain text;
 begin
   select value into v_domain from app_settings where key = 'allowed_domain';

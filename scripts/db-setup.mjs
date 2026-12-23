@@ -2,10 +2,13 @@
 // Postgres database and configures allowed_domain in app_settings.
 // Usage: npm run db:setup
 
-import "dotenv/config";
+import dotenv from "dotenv";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
+
+dotenv.config({ path: ".env.local" });
+dotenv.config();
 
 const dbUrl = process.env.SUPABASE_DB_URL;
 if (!dbUrl) {
