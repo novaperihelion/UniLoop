@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { ReportMemberSheet } from "@/components/report-member-sheet";
 import { RideCard } from "@/components/ride-card";
 import { RideDetailSheet } from "@/components/ride-detail-sheet";
-import type { MyRide, Place } from "@/lib/types";
+import type { MyRide, Place, RideMember } from "@/lib/types";
 
 interface MyRidesClientProps {
   rides: MyRide[];
@@ -15,6 +16,7 @@ interface MyRidesClientProps {
 export function MyRidesClient({ rides, places, currentUserId }: MyRidesClientProps) {
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [reportTarget, setReportTarget] = useState<{ rideId: string; member: RideMember } | null>(null);
 
   const placesById = useMemo(
     () => Object.fromEntries(places.map((p) => [p.id, p])),
@@ -136,7 +138,10 @@ export function MyRidesClient({ rides, places, currentUserId }: MyRidesClientPro
         currentUserId={currentUserId}
         placesById={placesById}
         onClose={() => setSelectedId(null)}
+        onReportMember={(rideId, member) => setReportTarget({ rideId, member })}
       />
+
+      <ReportMemberSheet target={reportTarget} onClose={() => setReportTarget(null)} />
     </div>
   );
 }

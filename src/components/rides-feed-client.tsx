@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { CreateRideSheet } from "@/components/create-ride-sheet";
+import { ReportMemberSheet } from "@/components/report-member-sheet";
 import { RideCard } from "@/components/ride-card";
 import { RideDetailSheet } from "@/components/ride-detail-sheet";
 import { istDate, istInputToISO } from "@/lib/time";
@@ -36,6 +37,7 @@ export function RidesFeedClient({
   // Modals
   const [selectedRideId, setSelectedRideId] = useState<string | null>(initialSelectedRideId ?? null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [reportTarget, setReportTarget] = useState<{ rideId: string; member: RideMember } | null>(null);
 
   const selectedRide = useMemo(
     () => rides.find((r) => r.id === selectedRideId) ?? null,
@@ -84,10 +86,8 @@ export function RidesFeedClient({
     setToFilter(fromFilter);
   }
 
-  // Placeholder callback wired up in Phase 5 for reporting
-  function handleReportPlaceholder(_rideId: string, _member: RideMember) {
-    void _rideId;
-    void _member;
+  function handleReportMember(rideId: string, member: RideMember) {
+    setReportTarget({ rideId, member });
   }
 
   return (
@@ -267,8 +267,10 @@ export function RidesFeedClient({
         currentUserId={currentUserId}
         placesById={placesById}
         onClose={() => setSelectedRideId(null)}
-        onReportMember={handleReportPlaceholder}
+        onReportMember={handleReportMember}
       />
+
+      <ReportMemberSheet target={reportTarget} onClose={() => setReportTarget(null)} />
     </div>
   );
 }
