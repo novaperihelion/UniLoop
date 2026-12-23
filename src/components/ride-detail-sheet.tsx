@@ -1,0 +1,525 @@
+"use client";
+
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  acceptTimeChangeAction,
+  cancelRideAction,
+  confirmSeatAction,
+  getRideMembersAction,
+  joinRideAction,
+  leaveRideAction,
+  updateRideTimeAction,
+} from "@/app/rides/actions";
+import { BottomSheet } from "@/components/bottom-sheet";
+import { rupees, shareFor } from "@/lib/fare";
+import { formatWhen, istDate, istTime, minutesUntil, relativeFromNow } from "@/lib/time";
+import type { MyRide, Place, Ride, RideMember } from "@/lib/types";
+
+interface RideDetailSheetProps {
+  ride: Ride | MyRide | null;
+  currentUserId: string;
+  placesById: Record<string, Place>;
+  onClose: () => void;
+  onReportMember?: (rideId: string, member: RideMember) => void;
+}
+
+export function RideDetailSheet({
+  ride,
+  currentUserId,
+  placesById,
+  onClose,
+  onReportMember,
+}: RideDetailSheetProps) {
+  const router = useRouter();
+  const [members, setMembers] = useState<RideMember[] | null>(null);
+  const [loadingMembers, setLoadingMembers] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [justJoined, setJustJoined] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [editingTime, setEditingTime] = useState(false);
+  const [newDate, setNewDate] = useState("");
+  const [newTime, setNewTime] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  const isMember = Boolean(ride?.i_am_member || justJoined);
+  const isCreator = Boolean(ride && ride.creator_id === currentUserId);
+  const isActive = ride?.status === "OPEN" || ride?.status === "FULL";
+  const minsLeft = ride ? minutesUntil(ride.depart_at) : 999;
+
+  // Derived flags if this is a MyRide or from members list
+  const myMemberRow = members?.find((m) => m.user_id === currentUserId);
+  const needsTimeAccept =
+    (ride && "needs_time_accept" in ride && ride.needs_time_accept) ||
+    (myMemberRow ? !myMemberRow.accepted_current_time : false);
+  const needsConfirm =
+    (ride && "needs_confirm" in ride && ride.needs_confirm) ||
+    (Boolean(isActive && minsLeft > 0 && minsLeft <= 180 && myMemberRow && !myMemberRow.confirmed));
+
+  useEffect(() => {
+    setError(null);
+    setJustJoined(false);
+    setCopied(false);
+    setEditingTime(false);
+    setMembers(null);
+
+    if (!ride) return;
+    setNewDate(istDate(ride.depart_at));
+    setNewTime(istTime(ride.depart_at));
+
+    if (ride.i_am_member) {
+      let active = true;
+      setLoadingMembers(true);
+      getRideMembersAction(ride.id).then((res) => {
+        if (!active) return;
+        setLoadingMembers(false);
+        if (res.ok && res.data) setMembers(res.data);
+      });
+      return () => {
+        active = false;
+      };
+    }
+  }, [ride]);
+
+  if (!ride) {
+    return (
+      <BottomSheet open={false} onClose={onClose} title="">
+        <div />
+      </BottomSheet>
+    );
+  }
+
+  const fromName = placesById[ride.from_place]?.name ?? ride.from_place;
+  const toName = placesById[ride.to_place]?.name ?? ride.to_place;
+  const fromShort = placesById[ride.from_place]?.short_name ?? ride.from_place;
+  const toShort = placesById[ride.to_place]?.short_name ?? ride.to_place;
+  const displayMembersCount = justJoined && !ride.i_am_member ? ride.member_count + 1 : ride.member_count;
+  const canReportNoShow = isMember && minsLeft <= 15;
+
+  function handleJoin() {
+    if (!ride) return;
+    setError(null);
+    startTransition(async () => {
+      const res = await joinRideAction(ride.id);
+      if (!res.ok) {
+        setError(res.error ?? "Could not join ride.");
+        return;
+      }
+      setJustJoined(true);
+      const mRes = await getRideMembersAction(ride.id);
+      if (mRes.ok && mRes.data) setMembers(mRes.data);
+      router.refresh();
+    });
+  }
+
+  function handleLeave() {
+    if (!ride) return;
+    setError(null);
+    startTransition(async () => {
+      const res = await leaveRideAction(ride.id);
+      if (!res.ok) {
+        setError(res.error ?? "Could not leave ride.");
+        return;
+      }
+      router.refresh();
+      onClose();
+    });
+  }
+
+  function handleCancel() {
+    if (!ride) return;
+    if (!window.confirm("Cancel this ride for everyone?")) return;
+    setError(null);
+    startTransition(async () => {
+      const res = await cancelRideAction(ride.id);
+      if (!res.ok) {
+        setError(res.error ?? "Could not cancel ride.");
+        return;
+      }
+      router.refresh();
+      onClose();
+    });
+  }
+
+  function handleConfirmSeat() {
+    if (!ride) return;
+    setError(null);
+    startTransition(async () => {
+      const res = await confirmSeatAction(ride.id);
+      if (!res.ok) {
+        setError(res.error ?? "Could not confirm seat.");
+        return;
+      }
+      const mRes = await getRideMembersAction(ride.id);
+      if (mRes.ok && mRes.data) setMembers(mRes.data);
+      router.refresh();
+    });
+  }
+
+  function handleAcceptTime() {
+    if (!ride) return;
+    setError(null);
+    startTransition(async () => {
+      const res = await acceptTimeChangeAction(ride.id);
+      if (!res.ok) {
+        setError(res.error ?? "Could not accept time change.");
+        return;
+      }
+      const mRes = await getRideMembersAction(ride.id);
+      if (mRes.ok && mRes.data) setMembers(mRes.data);
+      router.refresh();
+    });
+  }
+
+  function handleUpdateTime(e: React.FormEvent) {
+    e.preventDefault();
+    if (!ride) return;
+    setError(null);
+    startTransition(async () => {
+      const res = await updateRideTimeAction(ride.id, newDate, newTime);
+      if (!res.ok) {
+        setError(res.error ?? "Could not update time.");
+        return;
+      }
+      setEditingTime(false);
+      const mRes = await getRideMembersAction(ride.id);
+      if (mRes.ok && mRes.data) setMembers(mRes.data);
+      router.refresh();
+    });
+  }
+
+  async function handleCopyLink() {
+    if (!ride) return;
+    const url = `${window.location.origin}/?ride=${ride.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <BottomSheet
+      open={Boolean(ride)}
+      onClose={onClose}
+      title={`${fromShort} → ${toShort}`}
+      subtitle={`${formatWhen(ride.depart_at)} (${relativeFromNow(ride.depart_at)})`}
+    >
+      <div className="space-y-5">
+        {/* Join success banner with spring animation */}
+        <AnimatePresence>
+          {justJoined && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.92 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              className="flex items-center gap-3 rounded-2xl bg-[var(--success-soft)] px-4 py-3 text-[var(--success)]"
+            >
+              <motion.span
+                initial={{ scale: 0.4, rotate: -20 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ type: "spring", stiffness: 420, damping: 20 }}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--success)] text-sm font-bold text-white"
+              >
+                ✓
+              </motion.span>
+              <div>
+                <p className="text-sm font-bold">You&apos;re in!</p>
+                <p className="text-xs">Co-rider phone numbers are unlocked below.</p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Action-needed banners (Time changed / Confirm seat) */}
+        {isMember && isActive && needsTimeAccept && (
+          <div className="rounded-2xl border border-[var(--warning)]/30 bg-[var(--warning-soft)] p-4">
+            <p className="text-sm font-bold text-[var(--warning)]">Departure time changed</p>
+            <p className="mt-1 text-xs text-[var(--ink)]">
+              The owner moved this ride to <strong>{formatWhen(ride.depart_at)}</strong>. Please accept the new time or leave the ride.
+            </p>
+            <div className="mt-3 flex gap-2">
+              <motion.button
+                type="button"
+                disabled={pending}
+                whileTap={{ scale: 0.98 }}
+                onClick={handleAcceptTime}
+                className="h-10 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
+              >
+                Accept new time
+              </motion.button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={handleLeave}
+                className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold"
+              >
+                Leave
+              </button>
+            </div>
+          </div>
+        )}
+
+        {isMember && isActive && !needsTimeAccept && needsConfirm && (
+          <div className="rounded-2xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-4">
+            <p className="text-sm font-bold text-[var(--accent)]">Confirm your seat</p>
+            <p className="mt-1 text-xs text-[var(--ink)]">
+              Departure is within 3 hours. Confirm now or your seat will be automatically released 2 hours before departure.
+            </p>
+            <motion.button
+              type="button"
+              disabled={pending}
+              whileTap={{ scale: 0.98 }}
+              onClick={handleConfirmSeat}
+              className="mt-3 h-10 w-full rounded-xl bg-[var(--accent)] text-xs font-semibold text-white hover:bg-[var(--accent-hover)]"
+            >
+              Yes, I&apos;m still coming
+            </motion.button>
+          </div>
+        )}
+
+        {/* Route & Fare summary */}
+        <div className="rounded-2xl bg-[var(--bg)] p-4">
+          <div className="space-y-1 text-xs text-[var(--ink-muted)]">
+            <p>
+              <span className="font-semibold text-[var(--ink)]">From:</span> {fromName}
+            </p>
+            <p>
+              <span className="font-semibold text-[var(--ink)]">To:</span> {toName}
+            </p>
+          </div>
+
+          <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[var(--border)] pt-3 text-center">
+            <div>
+              <p className="text-[11px] text-[var(--ink-muted)]">Total cab</p>
+              <p className="text-sm font-bold">{rupees(ride.est_fare)}</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[var(--ink-muted)]">Seats</p>
+              <p className="text-sm font-bold">
+                {displayMembersCount} / {ride.seats_total}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[var(--ink-muted)]">Your share</p>
+              <p className="text-sm font-bold text-[var(--accent)]">
+                ~{rupees(isMember ? shareFor(ride.est_fare, displayMembersCount) : ride.share_if_join)}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Note */}
+        {ride.note && (
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">Note from creator</p>
+            <p className="mt-1 text-sm text-[var(--ink)]">{ride.note}</p>
+          </div>
+        )}
+
+        {/* Co-riders section (phone numbers only if member) */}
+        <div>
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold">Co-riders ({displayMembersCount})</h3>
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="text-xs font-semibold text-[var(--accent)] hover:underline"
+            >
+              {copied ? "Link copied!" : "Share ride link"}
+            </button>
+          </div>
+
+          {!isMember ? (
+            <div className="mt-2 rounded-2xl border border-dashed border-[var(--border)] bg-[var(--bg)] p-4 text-center">
+              <p className="text-xs font-medium text-[var(--ink-muted)]">
+                Posted by <strong className="text-[var(--ink)]">{ride.creator_name ?? "Student"}</strong>. Join this ride to see co-rider names and phone numbers.
+              </p>
+            </div>
+          ) : loadingMembers ? (
+            <div className="mt-2 space-y-2">
+              <div className="h-14 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
+              <div className="h-14 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
+            </div>
+          ) : (
+            <ul className="mt-2 space-y-2">
+              {(members ?? []).map((m) => (
+                <li
+                  key={m.user_id}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate text-sm font-semibold">
+                        {m.full_name}
+                        {m.user_id === currentUserId ? " (you)" : ""}
+                      </span>
+                      {m.is_creator && (
+                        <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-bold text-[var(--ink-muted)]">
+                          Owner
+                        </span>
+                      )}
+                      {m.confirmed && (
+                        <span className="rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--success)]">
+                          Confirmed
+                        </span>
+                      )}
+                      {m.no_show_count > 0 && (
+                        <span className="rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--warning)]">
+                          {m.no_show_count} no-show
+                        </span>
+                      )}
+                    </div>
+                    <a
+                      href={`tel:+91${m.phone}`}
+                      className="mt-0.5 inline-block text-xs font-semibold text-[var(--accent)] hover:underline"
+                    >
+                      +91 {m.phone}
+                    </a>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {m.user_id !== currentUserId && (
+                      <a
+                        href={`https://wa.me/91${m.phone}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-xl bg-[var(--surface-muted)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ink)] hover:bg-[var(--border)]"
+                      >
+                        WhatsApp
+                      </a>
+                    )}
+                    {m.user_id !== currentUserId && onReportMember && (
+                      <button
+                        type="button"
+                        onClick={() => onReportMember(ride.id, m)}
+                        title={canReportNoShow ? "Report member" : "Report issue (no-show unlocks near departure)"}
+                        className="rounded-xl border border-[var(--border)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ink-muted)] hover:border-[var(--danger)] hover:text-[var(--danger)]"
+                      >
+                        Report
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* Owner: Change time inline form */}
+        {isCreator && isActive && editingTime && (
+          <form onSubmit={handleUpdateTime} className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+            <p className="text-xs font-semibold text-[var(--ink)]">
+              Change departure time (other members will be notified to re-accept)
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <input
+                type="date"
+                required
+                value={newDate}
+                onChange={(e) => setNewDate(e.target.value)}
+                className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm"
+              />
+              <input
+                type="time"
+                required
+                value={newTime}
+                onChange={(e) => setNewTime(e.target.value)}
+                className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={pending}
+                className="h-10 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
+              >
+                {pending ? "Updating…" : "Save new time"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingTime(false)}
+                className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+
+        {error && (
+          <div role="alert" className="rounded-2xl bg-[var(--danger-soft)] px-4 py-3 text-xs font-medium text-[var(--danger)]">
+            {error}
+          </div>
+        )}
+
+        {/* Primary CTA footer */}
+        {isActive && (
+          <div className="space-y-2.5 pt-1">
+            {!isMember ? (
+              <motion.button
+                type="button"
+                disabled={pending || ride.status === "FULL" || ride.seats_left <= 0}
+                whileTap={{ scale: 0.98 }}
+                onClick={handleJoin}
+                className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
+              >
+                {pending
+                  ? "Joining…"
+                  : ride.status === "FULL" || ride.seats_left <= 0
+                    ? "Ride is full"
+                    : `Join ride (~${rupees(ride.share_if_join)}/head)`}
+              </motion.button>
+            ) : (
+              <div className="space-y-2">
+                {isCreator && !editingTime && (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => setEditingTime(true)}
+                    className="h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                  >
+                    Change departure time
+                  </button>
+                )}
+
+                <div className="flex gap-2">
+                  <motion.button
+                    type="button"
+                    disabled={pending}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={handleLeave}
+                    className="h-11 flex-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--danger)] hover:text-[var(--danger)]"
+                  >
+                    {pending
+                      ? "Leaving…"
+                      : isCreator && displayMembersCount > 1
+                        ? "Leave (hand over ownership)"
+                        : isCreator
+                          ? "Leave & cancel ride"
+                          : "Leave ride"}
+                  </motion.button>
+
+                  {isCreator && displayMembersCount > 1 && (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={handleCancel}
+                      className="h-11 rounded-2xl bg-[var(--danger-soft)] px-4 text-xs font-semibold text-[var(--danger)]"
+                    >
+                      Cancel all
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </BottomSheet>
+  );
+}

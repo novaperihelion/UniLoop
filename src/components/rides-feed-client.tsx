@@ -1,0 +1,274 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { motion } from "motion/react";
+import { CreateRideSheet } from "@/components/create-ride-sheet";
+import { RideCard } from "@/components/ride-card";
+import { RideDetailSheet } from "@/components/ride-detail-sheet";
+import { istDate, istInputToISO } from "@/lib/time";
+import type { Place, Ride, RideMember } from "@/lib/types";
+
+interface RidesFeedClientProps {
+  rides: Ride[];
+  places: Place[];
+  currentUserId: string;
+  initialSelectedRideId?: string;
+}
+
+export function RidesFeedClient({
+  rides,
+  places,
+  currentUserId,
+  initialSelectedRideId,
+}: RidesFeedClientProps) {
+  const placesById = useMemo(
+    () => Object.fromEntries(places.map((p) => [p.id, p])),
+    [places],
+  );
+
+  // Search filters
+  const [fromFilter, setFromFilter] = useState<string>("");
+  const [toFilter, setToFilter] = useState<string>("");
+  const [dateFilter, setDateFilter] = useState<string>("");
+  const [timeFilter, setTimeFilter] = useState<string>("");
+  const [onlyOpen, setOnlyOpen] = useState<boolean>(false);
+
+  // Modals
+  const [selectedRideId, setSelectedRideId] = useState<string | null>(initialSelectedRideId ?? null);
+  const [createOpen, setCreateOpen] = useState(false);
+
+  const selectedRide = useMemo(
+    () => rides.find((r) => r.id === selectedRideId) ?? null,
+    [rides, selectedRideId],
+  );
+
+  const filteredRides = useMemo(() => {
+    let targetMs: number | null = null;
+    if (dateFilter && timeFilter) {
+      try {
+        targetMs = new Date(istInputToISO(dateFilter, timeFilter)).getTime();
+      } catch {
+        targetMs = null;
+      }
+    }
+
+    return rides.filter((r) => {
+      if (fromFilter && r.from_place !== fromFilter) return false;
+      if (toFilter && r.to_place !== toFilter) return false;
+      if (onlyOpen && (r.status !== "OPEN" || r.seats_left <= 0)) return false;
+
+      if (targetMs !== null) {
+        // ±60 minutes window around the chosen IST date & time
+        const diffMs = Math.abs(new Date(r.depart_at).getTime() - targetMs);
+        if (diffMs > 60 * 60_000) return false;
+      } else if (dateFilter) {
+        if (istDate(r.depart_at) !== dateFilter) return false;
+      }
+
+      return true;
+    });
+  }, [rides, fromFilter, toFilter, dateFilter, timeFilter, onlyOpen]);
+
+  const hasFilters = Boolean(fromFilter || toFilter || dateFilter || timeFilter || onlyOpen);
+
+  function clearFilters() {
+    setFromFilter("");
+    setToFilter("");
+    setDateFilter("");
+    setTimeFilter("");
+    setOnlyOpen(false);
+  }
+
+  function swapRoute() {
+    setFromFilter(toFilter);
+    setToFilter(fromFilter);
+  }
+
+  // Placeholder callback wired up in Phase 5 for reporting
+  function handleReportPlaceholder(_rideId: string, _member: RideMember) {
+    void _rideId;
+    void _member;
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Header + Post Ride button */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Find a cab pool</h1>
+          <p className="mt-1 text-sm text-[var(--ink-muted)]">
+            Search by route &amp; time (matches within 60 min) or browse all upcoming rides.
+          </p>
+        </div>
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.96 }}
+          onClick={() => setCreateOpen(true)}
+          className="inline-flex h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--accent-hover)]"
+        >
+          <span className="text-base leading-none">+</span>
+          <span>Post ride</span>
+        </motion.button>
+      </div>
+
+      {/* Search & Filter card */}
+      <section
+        aria-label="Search rides"
+        className="card-shadow rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-4"
+      >
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[1fr_auto_1fr_1fr_1fr]">
+          <select
+            aria-label="From place"
+            value={fromFilter}
+            onChange={(e) => setFromFilter(e.target.value)}
+            className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm font-medium outline-none focus:border-[var(--accent)]"
+          >
+            <option value="">Any pickup</option>
+            {places.map((p) => (
+              <option key={p.id} value={p.id}>
+                From: {p.short_name}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={swapRoute}
+            aria-label="Swap pickup and drop"
+            className="hidden h-11 w-10 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-sm text-[var(--ink-muted)] hover:text-[var(--ink)] lg:flex"
+          >
+            ⇄
+          </button>
+
+          <select
+            aria-label="To place"
+            value={toFilter}
+            onChange={(e) => setToFilter(e.target.value)}
+            className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm font-medium outline-none focus:border-[var(--accent)]"
+          >
+            <option value="">Any destination</option>
+            {places.map((p) => (
+              <option key={p.id} value={p.id}>
+                To: {p.short_name}
+              </option>
+            ))}
+          </select>
+
+          <input
+            type="date"
+            aria-label="Travel date"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm font-medium outline-none focus:border-[var(--accent)]"
+          />
+
+          <input
+            type="time"
+            aria-label="Target time (±60 min)"
+            value={timeFilter}
+            onChange={(e) => {
+              setTimeFilter(e.target.value);
+              if (!dateFilter && e.target.value) setDateFilter(istDate());
+            }}
+            className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm font-medium outline-none focus:border-[var(--accent)]"
+          />
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setOnlyOpen((v) => !v)}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                onlyOpen
+                  ? "bg-[var(--ink)] text-white"
+                  : "bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              }`}
+            >
+              Seats available
+            </button>
+            {timeFilter && (
+              <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent)]">
+                Showing ±60 min window
+              </span>
+            )}
+          </div>
+
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Masonry Ride Grid */}
+      {filteredRides.length === 0 ? (
+        <div className="card-shadow rounded-[28px] border border-[var(--border)] bg-[var(--surface)] px-6 py-12 text-center">
+          <p className="text-base font-bold">No matching rides found</p>
+          <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
+            {hasFilters
+              ? "Nobody has posted a ride within 60 minutes of that slot yet. Be the first!"
+              : "No upcoming rides right now. Post yours and others going the same way can join."}
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              onClick={() => setCreateOpen(true)}
+              className="h-11 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
+            >
+              Post a ride for this slot
+            </motion.button>
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="h-11 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-5 text-sm font-semibold"
+              >
+                Show all rides
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="columns-2 gap-3.5 md:columns-3 lg:columns-4">
+          {filteredRides.map((ride, idx) => (
+            <RideCard
+              key={ride.id}
+              ride={ride}
+              placesById={placesById}
+              index={idx}
+              onSelect={(r) => setSelectedRideId(r.id)}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Sheets */}
+      <CreateRideSheet
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        places={places}
+        defaultFrom={fromFilter || undefined}
+        defaultTo={toFilter || undefined}
+        defaultDate={dateFilter || undefined}
+        defaultTime={timeFilter || undefined}
+        onCreated={(id) => setSelectedRideId(id)}
+      />
+
+      <RideDetailSheet
+        ride={selectedRide}
+        currentUserId={currentUserId}
+        placesById={placesById}
+        onClose={() => setSelectedRideId(null)}
+        onReportMember={handleReportPlaceholder}
+      />
+    </div>
+  );
+}

@@ -1,8 +1,16 @@
-export default function MyRidesPlaceholderPage() {
-  return (
-    <div className="py-12 text-center">
-      <h1 className="text-2xl font-bold">My rides</h1>
-      <p className="mt-2 text-sm text-[var(--ink-muted)]">Your upcoming and past rides will appear here.</p>
-    </div>
-  );
+import { getPlaces, requireProfile } from "@/lib/auth";
+import { createSupabaseServer } from "@/lib/supabase/server";
+import { MyRidesClient } from "@/components/my-rides-client";
+import type { MyRide } from "@/lib/types";
+
+export default async function MyRidesPage() {
+  const [profile, places] = await Promise.all([requireProfile(), getPlaces()]);
+  const supabase = await createSupabaseServer();
+  const { data } = await supabase
+    .from("my_ride_feed")
+    .select("*")
+    .order("depart_at", { ascending: true })
+    .limit(100);
+
+  return <MyRidesClient rides={(data as MyRide[]) ?? []} places={places} currentUserId={profile.id} />;
 }
