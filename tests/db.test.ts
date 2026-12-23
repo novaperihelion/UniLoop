@@ -1,0 +1,279 @@
+// Database rule tests. These run our real SQL migrations inside an
+// in-memory Postgres (PGlite), so they test the actual functions and
+// Row Level Security policies that run in production.
+import { beforeAll, describe, expect, it } from "vitest";
+import { createTestDb, type TestDb } from "./pgdb";
+
+let t: TestDb;
+
+beforeAll(async () => {
+  t = await createTestDb();
+});
+
+async function ride(id: string) {
+  const [r] = await t.admin<{ status: string; member_count: number; creator_id: string; seats_total: number }>(
+    "select status, member_count, creator_id, seats_total from rides where id = $1",
+    [id],
+  );
+  return r;
+}
+
+describe("joining and the last seat", () => {
+  it("two users racing for the last seat: exactly one wins", async () => {
+    const owner = await t.makeUser("Owner One");
+    const b = await t.makeUser("Racer B");
+    const c = await t.makeUser("Racer C");
+    const rideId = await t.makeRide(owner.id, 600, 2); // 2 seats: owner + 1
+
+    const results = await Promise.allSettled([
+      t.as(b.id, "select join_ride($1)", [rideId]),
+      t.as(c.id, "select join_ride($1)", [rideId]),
+    ]);
+
+    const ok = results.filter((r) => r.status === "fulfilled");
+    const failed = results.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
+    expect(ok).toHaveLength(1);
+    expect(failed).toHaveLength(1);
+    expect(String(failed[0].reason.message)).toMatch(/filled up/);
+
+    const r = await ride(rideId);
+    expect(r.member_count).toBe(2);
+    expect(r.status).toBe("FULL");
+    const [{ n }] = await t.admin<{ n: number }>("select count(*)::int as n from ride_members where ride_id = $1", [rideId]);
+    expect(n).toBe(2);
+  });
+
+  it("the database itself refuses overbooking even without the function", async () => {
+    const owner = await t.makeUser("Owner Two");
+    const rideId = await t.makeRide(owner.id, 600, 2);
+    await expect(t.admin("update rides set member_count = 3 where id = $1", [rideId])).rejects.toThrow(/no_overbooking/);
+  });
+
+  it("a duplicate join is rejected", async () => {
+    const owner = await t.makeUser("Owner Three");
+    const b = await t.makeUser("Joiner Dup");
+    const rideId = await t.makeRide(owner.id, 700);
+    await t.as(b.id, "select join_ride($1)", [rideId]);
+    await expect(t.as(b.id, "select join_ride($1)", [rideId])).rejects.toThrow(/already in this ride/);
+    expect((await ride(rideId)).member_count).toBe(2);
+  });
+
+  it("you cannot be in two rides within 90 minutes", async () => {
+    const a = await t.makeUser("Owner Clash");
+    const b = await t.makeUser("Owner Clash2");
+    const u = await t.makeUser("Busy User");
+    const r1 = await t.makeRide(a.id, 1000);
+    const r2 = await t.makeRide(b.id, 1060);
+    await t.as(u.id, "select join_ride($1)", [r1]);
+    await expect(t.as(u.id, "select join_ride($1)", [r2])).rejects.toThrow(/another ride/);
+  });
+
+  it("users without name and phone cannot create rides", async () => {
+    const [{ id }] = await t.admin<{ id: string }>(
+      "insert into auth.users (email) values ('nophone@college.edu') returning id",
+    );
+    await expect(
+      t.as(id, "select create_ride('campus','hyd-airport', now() + interval '5 hours', 4, 900, null)"),
+    ).rejects.toThrow(/name and phone/);
+  });
+});
+
+describe("leaving", () => {
+  it("creator leaves: the next member takes over; last one leaving cancels", async () => {
+    const owner = await t.makeUser("Leaving Owner");
+    const b = await t.makeUser("Second Member");
+    const c = await t.makeUser("Third Member");
+    const rideId = await t.makeRide(owner.id, 2000);
+    await t.as(b.id, "select join_ride($1)", [rideId]);
+    await t.as(c.id, "select join_ride($1)", [rideId]);
+
+    await t.as(owner.id, "select leave_ride($1)", [rideId]);
+    let r = await ride(rideId);
+    expect(r.creator_id).toBe(b.id);
+    expect(r.member_count).toBe(2);
+    expect(r.status).toBe("OPEN");
+
+    const notes = await t.admin("select kind from notifications where user_id = $1 and ride_id = $2", [b.id, rideId]);
+    expect(notes.map((n) => n.kind)).toContain("OWNER_CHANGED");
+
+    await t.as(b.id, "select leave_ride($1)", [rideId]);
+    await t.as(c.id, "select leave_ride($1)", [rideId]);
+    r = await ride(rideId);
+    expect(r.member_count).toBe(0);
+    expect(r.status).toBe("CANCELLED");
+  });
+
+  it("a full ride re-opens when someone leaves", async () => {
+    const owner = await t.makeUser("Full Owner");
+    const b = await t.makeUser("Full Member");
+    const rideId = await t.makeRide(owner.id, 2200, 2);
+    await t.as(b.id, "select join_ride($1)", [rideId]);
+    expect((await ride(rideId)).status).toBe("FULL");
+    await t.as(b.id, "select leave_ride($1)", [rideId]);
+    expect((await ride(rideId)).status).toBe("OPEN");
+  });
+});
+
+describe("privacy and permissions", () => {
+  it("phone numbers are only visible to members of the same ride", async () => {
+    const owner = await t.makeUser("Private Owner");
+    const outsider = await t.makeUser("Outsider");
+    const member = await t.makeUser("Insider");
+    const rideId = await t.makeRide(owner.id, 2400);
+
+    // Outsider: cannot read the owner's contact row, cannot list members.
+    expect(await t.as(outsider.id, "select phone from contacts where user_id = $1", [owner.id])).toHaveLength(0);
+    await expect(t.as(outsider.id, "select * from get_ride_members($1)", [rideId])).rejects.toThrow(/Join the ride/);
+
+    await t.as(member.id, "select join_ride($1)", [rideId]);
+    const rows = await t.as<{ phone: string }>(member.id, "select phone from contacts where user_id = $1", [owner.id]);
+    expect(rows[0].phone).toBe(owner.phone);
+    const members = await t.as(member.id, "select * from get_ride_members($1)", [rideId]);
+    expect(members).toHaveLength(2);
+  });
+
+  it("users cannot write to tables directly", async () => {
+    const u = await t.makeUser("Sneaky");
+    await expect(
+      t.as(u.id, "insert into rides (creator_id, from_place, to_place, depart_at, seats_total, est_fare) values ($1, 'campus', 'hyd-airport', now() + interval '1 day', 4, 900)", [u.id]),
+    ).rejects.toThrow(/permission denied/);
+    await expect(t.as(u.id, "update profiles set role = 'admin' where id = $1", [u.id])).rejects.toThrow(/permission denied/);
+  });
+
+  it("sign-up is limited to the allowed college domain", async () => {
+    await t.admin("insert into app_settings values ('allowed_domain', 'college.edu')");
+    await expect(t.admin("insert into auth.users (email) values ('x@gmail.com')")).rejects.toThrow(/college.edu/);
+    await t.admin("insert into auth.users (email) values ('ok@college.edu')");
+    await t.admin("delete from app_settings where key = 'allowed_domain'");
+  });
+
+  it("demo users only see demo rides, real users never see demo rides", async () => {
+    const realOwner = await t.makeUser("Real Owner");
+    const demo = await t.makeUser("Demo Judge", { demo: true });
+    const realRide = await t.makeRide(realOwner.id, 3000);
+    const demoRide = await t.makeRide(demo.id, 3100);
+
+    const demoSees = await t.as<{ id: string }>(demo.id, "select id from ride_feed");
+    expect(demoSees.map((r) => r.id)).toContain(demoRide);
+    expect(demoSees.map((r) => r.id)).not.toContain(realRide);
+
+    const realSees = await t.as<{ id: string }>(realOwner.id, "select id from ride_feed");
+    expect(realSees.map((r) => r.id)).not.toContain(demoRide);
+
+    await expect(t.as(demo.id, "select join_ride($1)", [realRide])).rejects.toThrow(/not found/);
+  });
+
+  it("blocked users cannot join and are removed from upcoming rides", async () => {
+    const admin = await t.makeUser("Admin Person", { admin: true });
+    const owner = await t.makeUser("Block Owner");
+    const bad = await t.makeUser("Bad Actor");
+    const rideId = await t.makeRide(owner.id, 3300);
+    await t.as(bad.id, "select join_ride($1)", [rideId]);
+
+    await expect(t.as(owner.id, "select admin_set_blocked($1, true)", [bad.id])).rejects.toThrow(/Admins only/);
+    await t.as(admin.id, "select admin_set_blocked($1, true)", [bad.id]);
+    expect((await ride(rideId)).member_count).toBe(1);
+
+    const other = await t.makeRide(owner.id, 6000);
+    await expect(t.as(bad.id, "select join_ride($1)", [other])).rejects.toThrow(/blocked/);
+  });
+});
+
+describe("time changes, confirmations and the scheduled job", () => {
+  it("time change: members must accept again, or lose the seat at T-2h", async () => {
+    const owner = await t.makeUser("Time Owner");
+    const b = await t.makeUser("Time Member");
+    const rideId = await t.makeRide(owner.id, 4000);
+    await t.as(b.id, "select join_ride($1)", [rideId]);
+
+    // Owner moves the ride to 2h50m from now (inside the 3-hour window).
+    await t.as(owner.id, "select update_ride_time($1, now() + interval '170 minutes')", [rideId]);
+    const [mine] = await t.as<{ needs_time_accept: boolean; needs_confirm: boolean }>(
+      b.id, "select needs_time_accept, needs_confirm from my_ride_feed where id = $1", [rideId]);
+    expect(mine.needs_time_accept).toBe(true);
+    expect(mine.needs_confirm).toBe(true);
+
+    // Job asks everyone to confirm.
+    await t.admin("select run_ride_jobs()");
+    const asked = await t.admin("select 1 from notifications where user_id = $1 and kind = 'CONFIRM_REQUEST' and ride_id = $2", [b.id, rideId]);
+    expect(asked).toHaveLength(1);
+
+    // Fast-forward: pretend we're now 1h55m before departure and they were asked 20 minutes ago.
+    await t.admin("update rides set depart_at = now() + interval '115 minutes', confirm_requested_at = now() - interval '20 minutes' where id = $1", [rideId]);
+    await t.admin("select run_ride_jobs()");
+    const r = await ride(rideId);
+    expect(r.member_count).toBe(1); // only the owner (who auto-accepted) stays
+    const released = await t.admin("select 1 from notifications where user_id = $1 and kind = 'SEAT_RELEASED'", [b.id]);
+    expect(released.length).toBeGreaterThan(0);
+  });
+
+  it("confirmed members keep their seat; late joiners count as confirmed", async () => {
+    const owner = await t.makeUser("Confirm Owner");
+    const b = await t.makeUser("Confirmer");
+    const late = await t.makeUser("Late Joiner");
+    const rideId = await t.makeRide(owner.id, 170); // within 3h, owner auto-confirmed
+    await t.as(b.id, "select join_ride($1)", [rideId]); // joined within 3h => confirmed
+
+    await t.admin("update rides set depart_at = now() + interval '110 minutes', confirm_requested_at = now() - interval '30 minutes' where id = $1", [rideId]);
+    await t.admin("select run_ride_jobs()");
+    expect((await ride(rideId)).member_count).toBe(2);
+
+    await t.as(late.id, "select join_ride($1)", [rideId]);
+    const [m] = await t.admin<{ confirmed_at: string | null }>(
+      "select confirmed_at from ride_members where ride_id = $1 and user_id = $2", [rideId, late.id]);
+    expect(m.confirmed_at).not.toBeNull();
+  });
+
+  it("warns a creator who is still alone three hours before", async () => {
+    const owner = await t.makeUser("Lonely Owner");
+    const rideId = await t.makeRide(owner.id, 175);
+    await t.admin("select run_ride_jobs()");
+    const warn = await t.admin("select 1 from notifications where user_id = $1 and kind = 'ALONE_WARNING' and ride_id = $2", [owner.id, rideId]);
+    expect(warn).toHaveLength(1);
+    await t.admin("select run_ride_jobs()"); // running again does not spam
+    const again = await t.admin("select 1 from notifications where user_id = $1 and kind = 'ALONE_WARNING' and ride_id = $2", [owner.id, rideId]);
+    expect(again).toHaveLength(1);
+  });
+
+  it("marks old rides as completed", async () => {
+    const owner = await t.makeUser("Old Owner");
+    const rideId = await t.makeRide(owner.id, 5000);
+    await t.admin("update rides set depart_at = now() - interval '3 hours' where id = $1", [rideId]);
+    await t.admin("select run_ride_jobs()");
+    expect((await ride(rideId)).status).toBe("COMPLETED");
+  });
+});
+
+describe("reports", () => {
+  it("members can report a no-show after departure; admin upholds it", async () => {
+    const admin = await t.makeUser("Report Admin", { admin: true });
+    const owner = await t.makeUser("Report Owner");
+    const ghost = await t.makeUser("Ghost Rider");
+    const rideId = await t.makeRide(owner.id, 5200);
+    await t.as(ghost.id, "select join_ride($1)", [rideId]);
+
+    await expect(t.as(owner.id, "select report_user($1, $2, 'NO_SHOW', 'never came')", [rideId, ghost.id])).rejects.toThrow(/around departure/);
+    await t.admin("update rides set depart_at = now() - interval '10 minutes' where id = $1", [rideId]);
+    await t.as(owner.id, "select report_user($1, $2, 'NO_SHOW', 'never came')", [rideId, ghost.id]);
+    await expect(t.as(owner.id, "select report_user($1, $2, 'NO_SHOW', null)", [rideId, ghost.id])).rejects.toThrow(/already reported/);
+
+    const reports = await t.as<{ id: number; reported_id: string }>(admin.id, "select * from admin_list_reports()");
+    const mine = reports.find((r) => r.reported_id === ghost.id)!;
+    await t.as(admin.id, "select admin_resolve_report($1, true, 'confirmed')", [mine.id]);
+    const [p] = await t.admin<{ no_show_count: number }>("select no_show_count from profiles where id = $1", [ghost.id]);
+    expect(p.no_show_count).toBe(1);
+  });
+});
+
+describe("demo seed", () => {
+  it("reseed_demo_data builds a demo world", async () => {
+    for (const name of ["asha", "rohan", "priya", "kabir", "meera", "arjun", "admin"]) {
+      await t.admin("insert into auth.users (email, raw_app_meta_data) values ($1, '{\"is_demo\": true}')", [`${name}@demo.example.com`]);
+    }
+    await t.admin("select reseed_demo_data()");
+    const [{ n }] = await t.admin<{ n: number }>("select count(*)::int as n from rides where is_demo and status in ('OPEN','FULL')");
+    expect(n).toBeGreaterThanOrEqual(7);
+    // Running twice is safe.
+    await t.admin("select reseed_demo_data()");
+  });
+});
