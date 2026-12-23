@@ -39,10 +39,21 @@ export function MyRidesClient({ rides, places, currentUserId }: MyRidesClientPro
   );
 
   const list = tab === "upcoming" ? upcoming : past;
+  const actionCount = upcoming.filter((r) => r.needs_confirm || r.needs_time_accept).length;
   const selectedRide = useMemo(() => rides.find((r) => r.id === selectedId) ?? null, [rides, selectedId]);
 
   return (
     <div className="space-y-5">
+      {actionCount > 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-4 py-3 text-xs font-semibold text-[var(--accent)]">
+          <span>
+            {actionCount} upcoming ride{actionCount === 1 ? " needs" : "s need"} your confirmation or time approval.
+          </span>
+          <Link href="/alerts" className="shrink-0 underline">
+            Review
+          </Link>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">My rides</h1>
