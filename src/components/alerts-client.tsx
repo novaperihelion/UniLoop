@@ -22,14 +22,16 @@ export function AlertsClient({
   pendingActions,
 }: AlertsClientProps) {
   const router = useRouter();
-  const [items, setItems] = useState<AppNotification[]>(initialNotifications);
+  const [realtimeItems, setRealtimeItems] = useState<AppNotification[]>([]);
+  const [markedAllRead, setMarkedAllRead] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  useEffect(() => {
-    setItems(initialNotifications);
-  }, [initialNotifications]);
+  const items = [
+    ...realtimeItems,
+    ...initialNotifications.filter((n) => !realtimeItems.some((r) => r.id === n.id)),
+  ].map((n) => (markedAllRead ? { ...n, read_at: n.read_at ?? "read" } : n));
 
   // Mark unread notifications as read when opening the Alerts screen.
   useEffect(() => {
@@ -54,7 +56,7 @@ export function AlertsClient({
         },
         (payload) => {
           const row = payload.new as AppNotification;
-          setItems((prev) => [row, ...prev.filter((p) => p.id !== row.id)]);
+          setRealtimeItems((prev) => [row, ...prev.filter((p) => p.id !== row.id)]);
         },
       )
       .subscribe();
@@ -95,7 +97,7 @@ export function AlertsClient({
   function handleMarkAllRead() {
     startTransition(async () => {
       await markAllNotificationsReadAction();
-      setItems((prev) => prev.map((n) => ({ ...n, read_at: n.read_at ?? new Date().toISOString() })));
+      setMarkedAllRead(true);
       router.refresh();
     });
   }

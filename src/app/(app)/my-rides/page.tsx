@@ -12,5 +12,12 @@ export default async function MyRidesPage() {
     .order("depart_at", { ascending: true })
     .limit(100);
 
-  return <MyRidesClient rides={(data as MyRide[]) ?? []} places={places} currentUserId={profile.id} />;
+  return (
+    <MyRidesClient
+      rides={(data as MyRide[]) ?? []}
+      places={places}
+      currentUserId={profile.id}
+      nowIso={new Date().toISOString()}
+    />
+  );
 }

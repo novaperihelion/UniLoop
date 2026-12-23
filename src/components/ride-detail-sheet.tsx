@@ -32,56 +32,6 @@ export function RideDetailSheet({
   onClose,
   onReportMember,
 }: RideDetailSheetProps) {
-  const router = useRouter();
-  const [members, setMembers] = useState<RideMember[] | null>(null);
-  const [loadingMembers, setLoadingMembers] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [justJoined, setJustJoined] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [editingTime, setEditingTime] = useState(false);
-  const [newDate, setNewDate] = useState("");
-  const [newTime, setNewTime] = useState("");
-  const [pending, startTransition] = useTransition();
-
-  const isMember = Boolean(ride?.i_am_member || justJoined);
-  const isCreator = Boolean(ride && ride.creator_id === currentUserId);
-  const isActive = ride?.status === "OPEN" || ride?.status === "FULL";
-  const minsLeft = ride ? minutesUntil(ride.depart_at) : 999;
-
-  // Derived flags if this is a MyRide or from members list
-  const myMemberRow = members?.find((m) => m.user_id === currentUserId);
-  const needsTimeAccept =
-    (ride && "needs_time_accept" in ride && ride.needs_time_accept) ||
-    (myMemberRow ? !myMemberRow.accepted_current_time : false);
-  const needsConfirm =
-    (ride && "needs_confirm" in ride && ride.needs_confirm) ||
-    (Boolean(isActive && minsLeft > 0 && minsLeft <= 180 && myMemberRow && !myMemberRow.confirmed));
-
-  useEffect(() => {
-    setError(null);
-    setJustJoined(false);
-    setCopied(false);
-    setEditingTime(false);
-    setMembers(null);
-
-    if (!ride) return;
-    setNewDate(istDate(ride.depart_at));
-    setNewTime(istTime(ride.depart_at));
-
-    if (ride.i_am_member) {
-      let active = true;
-      setLoadingMembers(true);
-      getRideMembersAction(ride.id).then((res) => {
-        if (!active) return;
-        setLoadingMembers(false);
-        if (res.ok && res.data) setMembers(res.data);
-      });
-      return () => {
-        active = false;
-      };
-    }
-  }, [ride]);
-
   if (!ride) {
     return (
       <BottomSheet open={false} onClose={onClose} title="">
@@ -89,6 +39,62 @@ export function RideDetailSheet({
       </BottomSheet>
     );
   }
+
+  return (
+    <RideDetailBody
+      key={ride.id}
+      ride={ride}
+      currentUserId={currentUserId}
+      placesById={placesById}
+      onClose={onClose}
+      onReportMember={onReportMember}
+    />
+  );
+}
+
+function RideDetailBody({
+  ride,
+  currentUserId,
+  placesById,
+  onClose,
+  onReportMember,
+}: Omit<RideDetailSheetProps, "ride"> & { ride: Ride | MyRide }) {
+  const router = useRouter();
+  const [members, setMembers] = useState<RideMember[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [justJoined, setJustJoined] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [editingTime, setEditingTime] = useState(false);
+  const [newDate, setNewDate] = useState(() => istDate(ride.depart_at));
+  const [newTime, setNewTime] = useState(() => istTime(ride.depart_at));
+  const [pending, startTransition] = useTransition();
+
+  const isMember = Boolean(ride.i_am_member || justJoined);
+  const isCreator = ride.creator_id === currentUserId;
+  const isActive = ride.status === "OPEN" || ride.status === "FULL";
+  const minsLeft = minutesUntil(ride.depart_at);
+  const loadingMembers = isMember && members === null;
+
+  // Derived flags if this is a MyRide or from members list
+  const myMemberRow = members?.find((m) => m.user_id === currentUserId);
+  const needsTimeAccept =
+    ("needs_time_accept" in ride && ride.needs_time_accept) ||
+    (myMemberRow ? !myMemberRow.accepted_current_time : false);
+  const needsConfirm =
+    ("needs_confirm" in ride && ride.needs_confirm) ||
+    Boolean(isActive && minsLeft > 0 && minsLeft <= 180 && myMemberRow && !myMemberRow.confirmed);
+
+  useEffect(() => {
+    if (!ride.i_am_member) return;
+    let active = true;
+    getRideMembersAction(ride.id).then((res) => {
+      if (!active) return;
+      setMembers(res.ok && res.data ? res.data : []);
+    });
+    return () => {
+      active = false;
+    };
+  }, [ride.id, ride.i_am_member]);
 
   const fromName = placesById[ride.from_place]?.name ?? ride.from_place;
   const toName = placesById[ride.to_place]?.name ?? ride.to_place;

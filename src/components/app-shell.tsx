@@ -21,13 +21,9 @@ const NAV_ITEMS = [
 
 export function AppShell({ profile, initialUnread, children }: AppShellProps) {
   const pathname = usePathname();
-  const [unread, setUnread] = useState(initialUnread);
+  const [extraUnread, setExtraUnread] = useState(0);
 
   // Live unread badge via Supabase Realtime on notifications.
-  useEffect(() => {
-    setUnread(initialUnread);
-  }, [initialUnread]);
-
   useEffect(() => {
     const supabase = getSupabase();
     const channel = supabase
@@ -41,7 +37,7 @@ export function AppShell({ profile, initialUnread, children }: AppShellProps) {
           filter: `user_id=eq.${profile.id}`,
         },
         () => {
-          setUnread((n) => n + 1);
+          setExtraUnread((n) => n + 1);
         },
       )
       .subscribe();
@@ -51,10 +47,7 @@ export function AppShell({ profile, initialUnread, children }: AppShellProps) {
     };
   }, [profile.id]);
 
-  // Clear local unread dot immediately when navigating to /alerts
-  useEffect(() => {
-    if (pathname === "/alerts") setUnread(0);
-  }, [pathname]);
+  const unread = pathname === "/alerts" ? 0 : initialUnread + extraUnread;
 
   return (
     <div className="min-h-dvh pb-24 md:pb-10">

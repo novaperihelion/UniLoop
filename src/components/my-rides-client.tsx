@@ -11,9 +11,10 @@ interface MyRidesClientProps {
   rides: MyRide[];
   places: Place[];
   currentUserId: string;
+  nowIso: string;
 }
 
-export function MyRidesClient({ rides, places, currentUserId }: MyRidesClientProps) {
+export function MyRidesClient({ rides, places, currentUserId, nowIso }: MyRidesClientProps) {
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<{ rideId: string; member: RideMember } | null>(null);
@@ -23,7 +24,7 @@ export function MyRidesClient({ rides, places, currentUserId }: MyRidesClientPro
     [places],
   );
 
-  const nowMs = Date.now();
+  const nowMs = new Date(nowIso).getTime();
   const upcoming = useMemo(
     () =>
       rides
