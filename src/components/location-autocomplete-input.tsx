@@ -10,7 +10,6 @@ interface LocationAutocompleteInputProps {
   id: string;
   label: string;
   placeholder: string;
-  /** Current text shown in the input (either a preset name or typed address). */
   displayText: string;
   places: Place[];
   onChangeText: (text: string) => void;
@@ -30,10 +29,8 @@ function makeSessionToken() {
 
 /**
  * Direct-typing location input with live exact-location predictions as you type.
- * - No "Choose preset / Type custom" mode switch needed.
- * - Shows popular Visakhapatnam campus & travel hubs immediately on focus.
- * - Streams debounced live predictions (Google Places API New when configured,
- *   or OpenStreetMap Photon fallback) in a crisp near-solid dropdown panel.
+ * Shows popular Visakhapatnam campus & travel hubs on focus, and streams live
+ * predicted locations from Google Places API (New) as the student types.
  */
 export function LocationAutocompleteInput({
   id,
@@ -54,12 +51,10 @@ export function LocationAutocompleteInput({
   const [provider, setProvider] = useState<"google_maps" | "osm" | null>(null);
   const [predictions, setPredictions] = useState<PlacePrediction[]>([]);
   const [activeIndex, setActiveIndex] = useState<number>(-1);
-  // Suppress fetching right after user picks an item from the dropdown
   const skipNextFetchRef = useRef<boolean>(false);
 
   const trimmed = displayText.trim();
 
-  // Filter local Visakhapatnam presets that match the current text
   const matchingPresets = useMemo(() => {
     if (!trimmed) return places;
     const q = trimmed.toLowerCase();
@@ -71,7 +66,6 @@ export function LocationAutocompleteInput({
     );
   }, [places, trimmed]);
 
-  // Close dropdown on outside click
   useEffect(() => {
     function handlePointerDown(e: PointerEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -82,7 +76,6 @@ export function LocationAutocompleteInput({
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, []);
 
-  // Debounced (>= 250ms) live prediction fetch while focused & typing
   useEffect(() => {
     if (!focused || trimmed.length < 2) {
       return;
@@ -119,7 +112,6 @@ export function LocationAutocompleteInput({
     };
   }, [focused, trimmed]);
 
-  // Unified list of options for keyboard navigation
   type OptionItem =
     | { kind: "prediction"; item: PlacePrediction }
     | { kind: "preset"; item: Place };
@@ -129,11 +121,9 @@ export function LocationAutocompleteInput({
       return places.map((p) => ({ kind: "preset" as const, item: p }));
     }
     const list: OptionItem[] = [];
-    // Show live exact-location predictions first when typing
     for (const p of predictions) {
       list.push({ kind: "prediction", item: p });
     }
-    // Add matching campus hubs if not already covered by predictions
     for (const preset of matchingPresets) {
       const already = list.some(
         (o) =>
@@ -155,7 +145,6 @@ export function LocationAutocompleteInput({
       });
     } else {
       lastQueryRef.current = opt.item.value;
-      // Rotate session token after a Google Places selection
       sessionTokenRef.current = makeSessionToken();
       onSelectPlace({
         storedValue: opt.item.value,
@@ -191,77 +180,74 @@ export function LocationAutocompleteInput({
         {label}
       </label>
 
-      <div className="input-glow mt-1" data-processing={loading ? "true" : "false"}>
-        <div className="input-glow-inner flex items-center pr-2">
-          <input
-            id={id}
-            type="text"
-            role="combobox"
-            aria-expanded={showDropdown}
-            aria-controls={listboxId}
-            aria-autocomplete="list"
-            autoComplete="off"
-            required
-            minLength={2}
-            maxLength={120}
-            value={displayText}
-            onFocus={() => setFocused(true)}
-            onKeyDown={handleKeyDown}
-            onChange={(e) => {
-              const next = e.target.value;
+      <div className="mt-1 flex items-center rounded-2xl border border-[var(--border)] bg-[var(--bg)] pr-2 transition focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)]">
+        <input
+          id={id}
+          type="text"
+          role="combobox"
+          aria-expanded={showDropdown}
+          aria-controls={listboxId}
+          aria-autocomplete="list"
+          autoComplete="off"
+          required
+          minLength={2}
+          maxLength={120}
+          value={displayText}
+          onFocus={() => setFocused(true)}
+          onKeyDown={handleKeyDown}
+          onChange={(e) => {
+            const next = e.target.value;
+            setFocused(true);
+            if (next.trim().length < 2) {
+              setPredictions([]);
+              setLoading(false);
+              lastQueryRef.current = "";
+            }
+            onChangeText(next);
+          }}
+          placeholder={placeholder}
+          className="h-12 w-full bg-transparent px-3.5 text-sm font-medium text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none"
+        />
+        {displayText && (
+          <button
+            type="button"
+            aria-label={`Clear ${label}`}
+            onClick={() => {
+              setPredictions([]);
+              setLoading(false);
+              lastQueryRef.current = "";
+              onChangeText("");
               setFocused(true);
-              if (next.trim().length < 2) {
-                setPredictions([]);
-                setLoading(false);
-                lastQueryRef.current = "";
-              }
-              onChangeText(next);
             }}
-            placeholder={placeholder}
-            className="h-11 w-full rounded-full bg-transparent px-4 text-sm font-medium text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none"
-          />
-          {displayText && (
-            <button
-              type="button"
-              aria-label={`Clear ${label}`}
-              onClick={() => {
-                setPredictions([]);
-                setLoading(false);
-                lastQueryRef.current = "";
-                onChangeText("");
-                setFocused(true);
-              }}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs text-[var(--ink-muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]"
-            >
-              ✕
-            </button>
-          )}
-        </div>
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs text-[var(--ink-muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]"
+          >
+            ✕
+          </button>
+        )}
       </div>
 
-      {/* Predicted locations dropdown (near-solid surface inside modal — never glass on glass) */}
       <AnimatePresence>
         {showDropdown && (
           <motion.div
             id={listboxId}
             role="listbox"
             aria-label={`${label} suggestions`}
-            initial={{ opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
-            className="surface-card absolute inset-x-0 top-full z-40 mt-1.5 overflow-hidden rounded-[20px] bg-[var(--surface-solid)] shadow-lg"
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18 }}
+            className="card-shadow-lg absolute inset-x-0 top-full z-40 mt-1.5 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]"
           >
             {trimmed.length < 2 && (
-              <p className="border-b border-[var(--border)] px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+              <p className="border-b border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
                 Popular Visakhapatnam hubs — or keep typing any place
               </p>
             )}
 
             {loading && predictions.length === 0 && (
               <div className="space-y-2 p-3" aria-busy="true">
-                <div className="skeleton-glow h-9 rounded-xl" />
-                <div className="skeleton-glow h-9 rounded-xl" />
+                <div className="h-9 animate-pulse rounded-xl bg-[var(--surface-muted)]" />
+                <div className="h-9 animate-pulse rounded-xl bg-[var(--surface-muted)]" />
               </div>
             )}
 
@@ -281,17 +267,16 @@ export function LocationAutocompleteInput({
                       <button
                         type="button"
                         onMouseDown={(e) => {
-                          // Prevent blur before click completes on desktop & mobile
                           e.preventDefault();
                           chooseOption(opt);
                         }}
                         className={`flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition ${
                           isActive
                             ? "bg-[var(--accent-soft)]"
-                            : "hover:bg-[var(--surface-muted)]"
+                            : "hover:bg-[var(--bg)]"
                         }`}
                       >
-                        <PinIcon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+                        <PinIcon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-xs font-bold text-[var(--ink)]">{title}</p>
                           {subtitle && (
@@ -299,7 +284,7 @@ export function LocationAutocompleteInput({
                           )}
                         </div>
                         {opt.kind === "preset" && (
-                          <span className="shrink-0 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]">
+                          <span className="shrink-0 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
                             Hub
                           </span>
                         )}
@@ -311,7 +296,7 @@ export function LocationAutocompleteInput({
             )}
 
             {provider === "google_maps" && predictions.length > 0 && (
-              <p className="border-t border-[var(--border)] bg-[var(--surface-muted)] px-3.5 py-1.5 text-right text-[10px] text-[var(--ink-muted)]">
+              <p className="border-t border-[var(--border)] bg-[var(--bg)] px-3.5 py-1.5 text-right text-[10px] text-[var(--ink-muted)]">
                 Powered by Google Maps
               </p>
             )}

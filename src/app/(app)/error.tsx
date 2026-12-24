@@ -9,7 +9,7 @@ export default function AppError({
 }) {
   return (
     <div className="mx-auto max-w-md py-12 text-center">
-      <div className="surface-card p-7">
+      <div className="card-shadow rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-7">
         <h2 className="text-lg font-bold">Something went wrong</h2>
         <p className="mt-2 text-sm text-[var(--ink-muted)]">
           {error.message || "We couldn't load this screen. Please try again."}
@@ -17,7 +17,7 @@ export default function AppError({
         <button
           type="button"
           onClick={reset}
-          className="btn-fluid btn-primary mt-5 h-11 px-6 text-sm font-semibold"
+          className="mt-5 h-11 rounded-2xl bg-[var(--accent)] px-6 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
         >
           Try again
         </button>

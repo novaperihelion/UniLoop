@@ -14,8 +14,8 @@ interface ExternalRideLinksBarProps {
 
 /**
  * Clean deep-link strip for checking live cab fares and navigation outside
- * UniLoop. Uses theme tokens exclusively so default, dark, and HER themes
- * stay cohesive with >= 4.5:1 contrast.
+ * UniLoop (Uber & Rapido have no public student fare APIs; these pre-fill
+ * the route so students can check live surge pricing in one tap).
  */
 export function ExternalRideLinksBar({
   fromPlace,
@@ -45,7 +45,7 @@ export function ExternalRideLinksBar({
           href={uberUrl}
           target="_blank"
           rel="noreferrer"
-          className="btn-fluid flex min-h-10 items-center justify-center bg-[var(--btn-secondary-bg)] px-2.5 py-2 text-center text-[11px] font-semibold text-[var(--btn-secondary-ink)]"
+          className="flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--ink)] px-2.5 py-2 text-center text-[11px] font-semibold text-white transition hover:opacity-90"
         >
           Check in Uber
         </a>
@@ -53,7 +53,7 @@ export function ExternalRideLinksBar({
           href={rapidoUrl}
           target="_blank"
           rel="noreferrer"
-          className="btn-fluid flex min-h-10 items-center justify-center border border-[var(--border)] bg-[var(--accent-soft)] px-2.5 py-2 text-center text-[11px] font-bold text-[var(--accent-text)] hover:border-[var(--accent)]"
+          className="flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[#f9d649] px-2.5 py-2 text-center text-[11px] font-bold text-[#1d1b18] transition hover:brightness-95"
         >
           Open Rapido
         </a>
@@ -61,7 +61,7 @@ export function ExternalRideLinksBar({
           href={googleMapsUrl}
           target="_blank"
           rel="noreferrer"
-          className="btn-fluid flex min-h-10 items-center justify-center border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-2 text-center text-[11px] font-semibold text-[var(--ink)] hover:border-[var(--accent)]"
+          className="flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-2 text-center text-[11px] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
         >
           Google Maps
         </a>

@@ -21,24 +21,16 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#eaf3ff" },
-    { media: "(prefers-color-scheme: dark)", color: "#070c1c" },
-  ],
+  themeColor: "#faf9f7",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
 };
 
-const HER_INIT_SCRIPT = `(function(){try{if(localStorage.getItem('uniloop-her-theme')==='her'){document.documentElement.setAttribute('data-theme','her');}}catch(e){}})();`;
-
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${jakarta.variable} h-full antialiased`}>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: HER_INIT_SCRIPT }} />
-      </head>
-      <body className="min-h-full font-sans text-[var(--ink)] selection:bg-[var(--accent-soft)] selection:text-[var(--accent-text)]">
+    <html lang="en" className={`${jakarta.variable} h-full antialiased`}>
+      <body className="min-h-full bg-[var(--bg)] font-sans text-[var(--ink)] selection:bg-[var(--accent-soft)] selection:text-[var(--accent)]">
         <Providers>{children}</Providers>
       </body>
     </html>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { motion } from "motion/react";
 import { createRideAction, getRouteEstimateAction } from "@/app/rides/actions";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { ExternalRideLinksBar } from "@/components/external-ride-links";
@@ -44,13 +45,10 @@ export function CreateRideSheet({
   const initFromObj = places.find((p) => p.id === initFromId);
   const initToObj = places.find((p) => p.id === initToId);
 
-  // Stored value (preset ID like "campus" OR typed/predicted place name)
   const [fromPlace, setFromPlace] = useState(initFromId);
   const [toPlace, setToPlace] = useState(initToId);
-  // Display text shown directly inside the typing input
   const [fromText, setFromText] = useState(initFromObj?.name ?? initFromId);
   const [toText, setToText] = useState(initToObj?.name ?? initToId);
-  // Optional Google Place IDs for pinpoint Routes API accuracy
   const [fromPlaceId, setFromPlaceId] = useState<string | undefined>(undefined);
   const [toPlaceId, setToPlaceId] = useState<string | undefined>(undefined);
 
@@ -73,8 +71,6 @@ export function CreateRideSheet({
   const trimmedFrom = fromPlace.trim();
   const trimmedTo = toPlace.trim();
 
-  // Fetch live Google Maps Routes API distance, traffic ETA & smart fare when
-  // the sheet is open and the route changes (debounced & deduplicated, never polled).
   useEffect(() => {
     if (
       !open ||
@@ -201,15 +197,16 @@ export function CreateRideSheet({
           />
 
           <div className="flex justify-center">
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.94 }}
               onClick={handleSwap}
               aria-label="Swap pickup and drop locations"
-              className="btn-fluid inline-flex h-8 items-center gap-1.5 border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 text-[11px] font-semibold text-[var(--ink-muted)] hover:border-[var(--accent)] hover:text-[var(--ink)]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 text-[11px] font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]"
             >
               <span>⇅</span>
               <span>Swap</span>
-            </button>
+            </motion.button>
           </div>
 
           <LocationAutocompleteInput
@@ -232,11 +229,11 @@ export function CreateRideSheet({
           />
         </div>
 
-        {/* Live Google Maps Distance, ETA & Smart Fare card (pulsing gradient glow while loading) */}
+        {/* Live Google Maps Distance, ETA & Smart Fare card */}
         {loadingRoute ? (
-          <div className="skeleton-glow h-14 rounded-2xl" aria-label="Calculating route estimate" />
+          <div className="h-14 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
         ) : routeEstimate ? (
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3">
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-bold text-[var(--ink)]">
                 {routeEstimate.distanceKm.toFixed(1)} km · {formatDurationMin(routeEstimate.durationMin)} in traffic
@@ -247,7 +244,7 @@ export function CreateRideSheet({
                   setFare(routeEstimate.suggestedFare);
                   setFareEditedManually(false);
                 }}
-                className="btn-fluid bg-[var(--accent-soft)] px-3 py-1 text-[11px] font-bold text-[var(--accent-text)]"
+                className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--accent)]"
               >
                 Use ~{rupees(routeEstimate.suggestedFare)}
               </button>
@@ -270,7 +267,7 @@ export function CreateRideSheet({
               required
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="mt-1 h-12 w-full rounded-full border border-[var(--border)] bg-[var(--surface-solid)] px-4 text-sm font-medium text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+              className="mt-1 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm font-medium outline-none focus:border-[var(--accent)]"
             />
           </div>
           <div>
@@ -283,7 +280,7 @@ export function CreateRideSheet({
               required
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              className="mt-1 h-12 w-full rounded-full border border-[var(--border)] bg-[var(--surface-solid)] px-4 text-sm font-medium text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+              className="mt-1 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm font-medium outline-none focus:border-[var(--accent)]"
             />
           </div>
         </div>
@@ -298,12 +295,11 @@ export function CreateRideSheet({
               <button
                 key={n}
                 type="button"
-                aria-pressed={seats === n}
                 onClick={() => setSeats(n)}
-                className={`btn-fluid h-11 text-sm font-bold ${
+                className={`h-11 rounded-2xl text-sm font-bold transition ${
                   seats === n
-                    ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-                    : "border border-[var(--border)] bg-[var(--surface-solid)] text-[var(--ink)] hover:border-[var(--accent)]"
+                    ? "bg-[var(--ink)] text-white"
+                    : "border border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--accent)]"
                 }`}
               >
                 {n}
@@ -318,7 +314,7 @@ export function CreateRideSheet({
             <label htmlFor="create-fare" className="text-xs font-semibold text-[var(--ink-muted)]">
               Estimated whole-cab fare (₹)
             </label>
-            <span className="text-xs font-semibold text-[var(--accent-text)]">
+            <span className="text-xs font-semibold text-[var(--accent)]">
               ~{rupees(shareFor(fare || 0, seats))}/person when full
             </span>
           </div>
@@ -334,7 +330,7 @@ export function CreateRideSheet({
               setFare(Number(e.target.value));
               setFareEditedManually(true);
             }}
-            className="mt-1 h-12 w-full rounded-full border border-[var(--border)] bg-[var(--surface-solid)] px-4 text-base font-semibold text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+            className="mt-1 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 text-base font-semibold outline-none focus:border-[var(--accent)]"
           />
         </div>
 
@@ -357,10 +353,10 @@ export function CreateRideSheet({
             role="switch"
             aria-checked={womenOnly}
             onClick={() => setWomenOnly((v) => !v)}
-            className={`flex w-full items-center justify-between gap-3 rounded-[24px] border px-4 py-3 text-left transition ${
+            className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition ${
               womenOnly
                 ? "border-[var(--her)] bg-[var(--her-soft)]"
-                : "border-[var(--border)] bg-[var(--surface-muted)]"
+                : "border-[var(--border)] bg-[var(--bg)]"
             }`}
           >
             <div>
@@ -393,7 +389,7 @@ export function CreateRideSheet({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="e.g. IndiGo 6E-512, meeting at GITAM Main Gate."
-            className="mt-1 w-full resize-none rounded-[20px] border border-[var(--border)] bg-[var(--surface-solid)] p-3.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]"
+            className="mt-1 w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5 text-sm outline-none focus:border-[var(--accent)]"
           />
         </div>
 
@@ -403,13 +399,14 @@ export function CreateRideSheet({
           </div>
         )}
 
-        <button
+        <motion.button
           type="submit"
           disabled={pending}
-          className="btn-fluid btn-primary flex h-12 w-full items-center justify-center text-sm font-semibold disabled:opacity-60"
+          whileTap={{ scale: 0.98 }}
+          className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
         >
           {pending ? "Posting ride…" : "Post ride"}
-        </button>
+        </motion.button>
       </form>
     </BottomSheet>
   );

@@ -117,7 +117,7 @@ export function AlertsClient({
             type="button"
             disabled={pending}
             onClick={handleMarkAllRead}
-            className="btn-fluid px-3 py-1.5 text-xs font-semibold text-[var(--accent-text)] hover:bg-[var(--accent-soft)]"
+            className="text-xs font-semibold text-[var(--accent)] hover:underline"
           >
             Mark all read
           </button>
@@ -138,17 +138,17 @@ export function AlertsClient({
       {/* Action-needed cards (T-3h confirmation or time-change re-accept) */}
       {pendingActions.length > 0 && (
         <section aria-label="Action required" className="space-y-3">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent-text)]">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
             Action needed now
           </h2>
           {pendingActions.map((ride) => (
             <div
               key={ride.id}
-              className="surface-card border-[var(--accent)]/40 p-4"
+              className="card-shadow rounded-[24px] border border-[var(--accent)]/40 bg-[var(--surface)] p-4"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <span className="inline-block rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]">
+                  <span className="inline-block rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--accent)]">
                     {ride.needs_time_accept ? "Time changed" : "Confirm seat"}
                   </span>
                   <p className="mt-2 text-sm font-bold">
@@ -162,27 +162,29 @@ export function AlertsClient({
                 </div>
                 <div className="flex items-center gap-2">
                   {ride.needs_time_accept ? (
-                    <button
+                    <motion.button
                       type="button"
                       disabled={pending}
+                      whileTap={{ scale: 0.97 }}
                       onClick={() => handleAcceptTime(ride.id)}
-                      className="btn-fluid btn-primary h-10 px-4 text-xs font-semibold"
+                      className="h-10 rounded-xl bg-[var(--ink)] px-4 text-xs font-semibold text-white"
                     >
                       Accept time
-                    </button>
+                    </motion.button>
                   ) : (
-                    <button
+                    <motion.button
                       type="button"
                       disabled={pending}
+                      whileTap={{ scale: 0.97 }}
                       onClick={() => handleConfirm(ride.id)}
-                      className="btn-fluid btn-primary h-10 px-4 text-xs font-semibold"
+                      className="h-10 rounded-xl bg-[var(--accent)] px-4 text-xs font-semibold text-white hover:bg-[var(--accent-hover)]"
                     >
                       Yes, I&apos;m coming
-                    </button>
+                    </motion.button>
                   )}
                   <Link
                     href={`/?ride=${ride.id}`}
-                    className="btn-fluid inline-flex h-10 items-center border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 text-xs font-semibold text-[var(--ink)]"
+                    className="inline-flex h-10 items-center rounded-xl border border-[var(--border)] px-3 text-xs font-semibold text-[var(--ink)]"
                   >
                     Details
                   </Link>
@@ -195,7 +197,7 @@ export function AlertsClient({
 
       {/* Notification list */}
       {items.length === 0 ? (
-        <div className="surface-card px-6 py-12 text-center">
+        <div className="card-shadow rounded-[28px] border border-[var(--border)] bg-[var(--surface)] px-6 py-12 text-center">
           <p className="text-base font-bold">All caught up</p>
           <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
             You&apos;ll see alerts here when someone joins your ride, a time changes, or it&apos;s time to confirm.
@@ -206,15 +208,11 @@ export function AlertsClient({
           {items.map((n, idx) => (
             <motion.li
               key={n.id}
-              initial={{ opacity: 0, y: 12 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: 0.4,
-                delay: Math.min(idx * 0.04, 0.24),
-                ease: [0.2, 0.8, 0.2, 1],
-              }}
-              className={`surface-card p-4 ${
-                !n.read_at ? "border-[var(--accent)]/45" : ""
+              transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.18) }}
+              className={`card-shadow rounded-[22px] border bg-[var(--surface)] p-4 ${
+                !n.read_at ? "border-[var(--accent)]/40" : "border-[var(--border)]"
               }`}
             >
               <div className="flex items-start justify-between gap-3">
@@ -230,7 +228,7 @@ export function AlertsClient({
                 {n.ride_id && (
                   <Link
                     href={`/?ride=${n.ride_id}`}
-                    className="btn-fluid shrink-0 bg-[var(--surface-muted)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-hover)]"
+                    className="shrink-0 rounded-xl bg-[var(--surface-muted)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--border)]"
                   >
                     View
                   </Link>

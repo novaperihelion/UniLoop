@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { motion } from "motion/react";
 import {
   adminCancelRideAction,
   adminResolveReportAction,
@@ -140,20 +141,18 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <span className="inline-block rounded-full bg-[var(--accent-soft)] px-3 py-0.5 text-[11px] font-bold text-[var(--accent-text)]">
+          <span className="inline-block rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--accent)]">
             Admin moderation
           </span>
           <h1 className="mt-1 text-2xl font-bold tracking-tight">Campus safety &amp; overrides</h1>
         </div>
 
-        <div className="glass-panel inline-flex rounded-full p-1">
+        <div className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-1">
           <button
             type="button"
             onClick={() => setTab("reports")}
-            className={`btn-fluid px-3.5 py-1.5 text-xs font-semibold ${
-              tab === "reports"
-                ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-                : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+              tab === "reports" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
             }`}
           >
             Reports ({pendingReportsCount})
@@ -161,10 +160,8 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
           <button
             type="button"
             onClick={() => setTab("rides")}
-            className={`btn-fluid px-3.5 py-1.5 text-xs font-semibold ${
-              tab === "rides"
-                ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-                : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+              tab === "rides" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
             }`}
           >
             Rides ({rides.length})
@@ -172,10 +169,8 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
           <button
             type="button"
             onClick={() => setTab("users")}
-            className={`btn-fluid px-3.5 py-1.5 text-xs font-semibold ${
-              tab === "users"
-                ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-                : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+              tab === "users" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
             }`}
           >
             Users ({users.length})
@@ -198,14 +193,14 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
       {tab === "reports" && (
         <div className="space-y-3">
           {reports.length === 0 ? (
-            <div className="surface-card p-8 text-center text-sm text-[var(--ink-muted)]">
+            <div className="card-shadow rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-8 text-center text-sm text-[var(--ink-muted)]">
               No reports submitted yet.
             </div>
           ) : (
             reports.map((r) => (
               <div
                 key={r.id}
-                className="surface-card p-5"
+                className="card-shadow rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
@@ -243,7 +238,7 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
                       {formatWhen(r.depart_at)} · Past no-shows: {r.reported_no_shows}
                     </p>
                     {r.details && (
-                      <p className="mt-2 rounded-2xl bg-[var(--surface-muted)] px-3 py-2 text-xs text-[var(--ink)]">
+                      <p className="mt-2 rounded-xl bg-[var(--bg)] px-3 py-2 text-xs text-[var(--ink)]">
                         “{r.details}”
                       </p>
                     )}
@@ -253,28 +248,30 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
                     {r.status === "PENDING" && (
                       <>
                         {r.reason === "HER_MISUSE" && !r.reported_blocked && r.reported_id !== currentUserId && (
-                          <button
+                          <motion.button
                             type="button"
                             disabled={pending}
+                            whileTap={{ scale: 0.97 }}
                             onClick={() => upholdAndBlock(r.id, r.reported_id)}
-                            className="btn-fluid h-9 bg-[var(--her)] px-3.5 text-xs font-semibold text-white"
+                            className="h-9 rounded-xl bg-[var(--her)] px-3.5 text-xs font-semibold text-white"
                           >
                             Uphold &amp; Block
-                          </button>
+                          </motion.button>
                         )}
-                        <button
+                        <motion.button
                           type="button"
                           disabled={pending}
+                          whileTap={{ scale: 0.97 }}
                           onClick={() => resolveReport(r.id, true)}
-                          className="btn-fluid h-9 bg-[var(--danger)] px-3.5 text-xs font-semibold text-white"
+                          className="h-9 rounded-xl bg-[var(--danger)] px-3.5 text-xs font-semibold text-white"
                         >
                           Uphold
-                        </button>
+                        </motion.button>
                         <button
                           type="button"
                           disabled={pending}
                           onClick={() => resolveReport(r.id, false)}
-                          className="btn-fluid h-9 border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 text-xs font-semibold"
+                          className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 text-xs font-semibold"
                         >
                           Dismiss
                         </button>
@@ -285,7 +282,7 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
                         type="button"
                         disabled={pending}
                         onClick={() => toggleBlock(r.reported_id, r.reported_blocked)}
-                        className="btn-fluid h-9 border border-[var(--border)] px-3.5 text-xs font-semibold text-[var(--ink)] hover:border-[var(--danger)] hover:text-[var(--danger)]"
+                        className="h-9 rounded-xl border border-[var(--border)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--danger)] hover:text-[var(--danger)]"
                       >
                         {r.reported_blocked ? "Unblock user" : "Block user"}
                       </button>
@@ -302,14 +299,14 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
       {tab === "rides" && (
         <div className="space-y-3">
           {rides.length === 0 ? (
-            <div className="surface-card p-8 text-center text-sm text-[var(--ink-muted)]">
+            <div className="card-shadow rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-8 text-center text-sm text-[var(--ink-muted)]">
               No active rides right now.
             </div>
           ) : (
             rides.map((r) => (
               <div
                 key={r.id}
-                className="surface-card flex flex-wrap items-center justify-between gap-3 p-4"
+                className="card-shadow flex flex-wrap items-center justify-between gap-3 rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-4"
               >
                 <div>
                   <p className="text-sm font-bold">
@@ -326,7 +323,7 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
                   type="button"
                   disabled={pending}
                   onClick={() => removeRide(r.id)}
-                  className="btn-fluid h-9 bg-[var(--danger-soft)] px-4 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger)] hover:text-white"
+                  className="h-9 rounded-xl bg-[var(--danger-soft)] px-3.5 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger)] hover:text-white"
                 >
                   Remove ride
                 </button>
@@ -339,32 +336,30 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
       {/* USERS TAB */}
       {tab === "users" && (
         <div className="space-y-3">
-          <div className="input-glow">
-            <input
-              type="search"
-              value={userSearch}
-              onChange={(e) => setUserSearch(e.target.value)}
-              placeholder="Search by name or email…"
-              className="h-11 px-4 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none"
-            />
-          </div>
+          <input
+            type="search"
+            value={userSearch}
+            onChange={(e) => setUserSearch(e.target.value)}
+            placeholder="Search by name or email…"
+            className="h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm outline-none focus:border-[var(--accent)]"
+          />
 
           <div className="space-y-2.5">
             {filteredUsers.map((u) => (
               <div
                 key={u.id}
-                className="surface-card flex flex-wrap items-center justify-between gap-3 p-4"
+                className="card-shadow flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-[var(--border)] bg-[var(--surface)] p-4"
               >
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-bold">{u.full_name ?? "(Onboarding incomplete)"}</p>
                     {u.role === "admin" && (
-                      <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[10px] font-bold text-[var(--accent-text)]">
+                      <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--accent)]">
                         Admin
                       </span>
                     )}
                     {u.is_blocked && (
-                      <span className="rounded-full bg-[var(--danger-soft)] px-2.5 py-0.5 text-[10px] font-bold text-[var(--danger)]">
+                      <span className="rounded-full bg-[var(--danger-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--danger)]">
                         Blocked
                       </span>
                     )}
@@ -380,7 +375,7 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
                     type="button"
                     disabled={pending}
                     onClick={() => toggleBlock(u.id, u.is_blocked)}
-                    className={`btn-fluid h-9 px-4 text-xs font-semibold ${
+                    className={`h-9 rounded-xl px-3.5 text-xs font-semibold transition ${
                       u.is_blocked
                         ? "border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink)]"
                         : "bg-[var(--danger-soft)] text-[var(--danger)] hover:bg-[var(--danger)] hover:text-white"

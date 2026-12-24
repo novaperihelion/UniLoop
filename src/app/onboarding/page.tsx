@@ -9,8 +9,8 @@ export default async function OnboardingPage() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 py-10">
-      <div className="surface-card p-6 sm:p-7">
-        <span className="inline-block rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent-text)]">
+      <div className="card-shadow rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 sm:p-7">
+        <span className="inline-block rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent)]">
           One-time setup
         </span>
         <h1 className="mt-4 text-2xl font-bold tracking-tight">Finish your profile</h1>

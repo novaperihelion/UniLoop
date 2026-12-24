@@ -36,19 +36,14 @@ export function RideCard({
     <motion.button
       type="button"
       onClick={() => onSelect(ride)}
-      initial={{ opacity: 0, y: 14 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{
-        duration: 0.45,
-        delay: Math.min(index * 0.045, 0.28),
-        ease: [0.2, 0.8, 0.2, 1],
-      }}
-      whileHover={{ y: -2, transition: { duration: 0.15, ease: [0.2, 0.8, 0.2, 1] } }}
-      whileTap={{ scale: 0.98, transition: { duration: 0.12, ease: [0.2, 0.8, 0.2, 1] } }}
-      className={`surface-card group mb-3.5 block w-full break-inside-avoid p-4 text-left transition-colors duration-150 ${
+      transition={{ duration: 0.24, delay: Math.min(index * 0.04, 0.24), ease: [0.22, 1, 0.36, 1] }}
+      whileTap={{ scale: 0.98 }}
+      className={`card-shadow group mb-3.5 block w-full break-inside-avoid rounded-[24px] border bg-[var(--surface)] p-4 text-left transition ${
         ride.women_only
           ? "border-[var(--her-border)] hover:border-[var(--her)]"
-          : "hover:border-[var(--accent)]/50"
+          : "border-[var(--border)] hover:border-[var(--accent)]/50"
       } ${isInactive ? "opacity-75" : ""}`}
     >
       {/* Top row: status / seat pill */}
@@ -60,7 +55,7 @@ export function RideCard({
                 ? "bg-[var(--warning-soft)] text-[var(--warning)]"
                 : badgeTone === "success"
                   ? "bg-[var(--success-soft)] text-[var(--success)]"
-                  : "bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                  : "bg-[var(--accent-soft)] text-[var(--accent)]"
             }`}
           >
             {badgeText}
@@ -78,7 +73,7 @@ export function RideCard({
             Full ({ride.seats_total}/{ride.seats_total})
           </span>
         ) : (
-          <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]">
+          <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
             {ride.seats_left} seat{ride.seats_left === 1 ? "" : "s"} left
           </span>
         )}
@@ -100,17 +95,16 @@ export function RideCard({
       {/* Route */}
       <div className="mt-3">
         <p className="text-[15px] font-bold leading-snug tracking-tight text-[var(--ink)]">
-          {from} <span className="text-[var(--accent-text)]">→</span> {to}
+          {from} <span className="text-[var(--accent)]">→</span> {to}
         </p>
         <p className="mt-1 text-xs font-medium text-[var(--ink-muted)]">
-          {formatDay(ride.depart_at)} ·{" "}
-          <span className="font-semibold text-[var(--ink)]">{formatTime(ride.depart_at)}</span>
+          {formatDay(ride.depart_at)} · <span className="font-semibold text-[var(--ink)]">{formatTime(ride.depart_at)}</span>
         </p>
         {!isInactive && (
           <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">{relativeFromNow(ride.depart_at)}</p>
         )}
         {routeEstimate && (
-          <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--surface-muted)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
+          <p className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-[var(--surface-muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
             <span>{routeEstimate.distanceKm.toFixed(1)} km</span>
             <span>·</span>
             <span>{formatDurationMin(routeEstimate.durationMin)}</span>
@@ -118,15 +112,15 @@ export function RideCard({
         )}
       </div>
 
-      {/* Optional note */}
+      {/* Optional note gives natural masonry height variation */}
       {ride.note && (
-        <p className="mt-2.5 line-clamp-3 rounded-2xl bg-[var(--surface-muted)] px-3 py-2 text-xs leading-relaxed text-[var(--ink-muted)]">
+        <p className="mt-2.5 line-clamp-3 rounded-xl bg-[var(--bg)] px-2.5 py-2 text-xs leading-relaxed text-[var(--ink-muted)]">
           “{ride.note}”
         </p>
       )}
 
-      {/* Footer: estimated share + seat dots */}
-      <div className="mt-3.5 flex items-end justify-between border-t border-[var(--border)] pt-3">
+      {/* Footer: estimated share + seats dots */}
+      <div className="mt-3.5 flex items-end justify-between border-t border-[var(--border)]/70 pt-3">
         <div>
           <p className="text-base font-bold tracking-tight text-[var(--ink)]">
             ~{rupees(shareDisplay)}
@@ -142,7 +136,7 @@ export function RideCard({
           {Array.from({ length: ride.seats_total }).map((_, idx) => (
             <span
               key={idx}
-              className={`h-2 w-2 rounded-full transition-colors ${
+              className={`h-2 w-2 rounded-full ${
                 idx < ride.member_count ? "bg-[var(--accent)]" : "bg-[var(--border)]"
               }`}
             />

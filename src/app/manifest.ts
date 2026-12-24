@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Find college students travelling to the airport or railway station at the same time and split the cab fare.",
     start_url: "/",
     display: "standalone",
-    background_color: "#eaf3ff",
-    theme_color: "#1a73e8",
+    background_color: "#faf9f7",
+    theme_color: "#faf9f7",
     icons: [
       {
         src: "/icon",

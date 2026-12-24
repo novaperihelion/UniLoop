@@ -80,7 +80,7 @@ export function MyRidesClient({
   return (
     <div className="space-y-5">
       {actionCount > 0 && (
-        <div className="surface-card flex items-center justify-between gap-3 border-[var(--accent)]/35 bg-[var(--accent-soft)] px-4 py-3 text-xs font-semibold text-[var(--accent-text)]">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-4 py-3 text-xs font-semibold text-[var(--accent)]">
           <span>
             {actionCount} upcoming ride{actionCount === 1 ? " needs" : "s need"} your confirmation or time approval.
           </span>
@@ -93,18 +93,16 @@ export function MyRidesClient({
         <div>
           <h1 className="text-2xl font-bold tracking-tight">My rides</h1>
           <p className="mt-1 text-sm text-[var(--ink-muted)]">
-            Tap a ride to view co-rider phone numbers, chat about luggage, confirm your seat, or manage timing.
+            Tap a ride to view co-rider phone numbers, confirm your seat, or manage timing.
           </p>
         </div>
 
-        <div className="glass-panel inline-flex rounded-full p-1">
+        <div className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-1">
           <button
             type="button"
             onClick={() => setTab("upcoming")}
-            className={`btn-fluid px-4 py-1.5 text-xs font-semibold ${
-              tab === "upcoming"
-                ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-                : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+              tab === "upcoming" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
             }`}
           >
             Upcoming ({upcoming.length})
@@ -112,10 +110,8 @@ export function MyRidesClient({
           <button
             type="button"
             onClick={() => setTab("past")}
-            className={`btn-fluid px-4 py-1.5 text-xs font-semibold ${
-              tab === "past"
-                ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-                : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+              tab === "past" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
             }`}
           >
             Past ({past.length})
@@ -124,7 +120,7 @@ export function MyRidesClient({
       </div>
 
       {list.length === 0 ? (
-        <div className="surface-card px-6 py-12 text-center">
+        <div className="card-shadow rounded-[28px] border border-[var(--border)] bg-[var(--surface)] px-6 py-12 text-center">
           <p className="text-base font-bold">
             {tab === "upcoming" ? "No upcoming rides yet" : "No past rides yet"}
           </p>
@@ -136,7 +132,7 @@ export function MyRidesClient({
           {tab === "upcoming" && (
             <Link
               href="/"
-              className="btn-fluid btn-primary mt-5 inline-flex h-11 items-center px-5 text-sm font-semibold"
+              className="mt-5 inline-flex h-11 items-center rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
             >
               Browse rides
             </Link>
