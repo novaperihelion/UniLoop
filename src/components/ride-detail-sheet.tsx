@@ -258,12 +258,14 @@ function RideDetailBody({
       <div className="space-y-5">
         {/* Member segmented tabs: Details vs Group Chat */}
         {isMember && (
-          <div className="grid grid-cols-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-1">
+          <div className="grid grid-cols-2 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] p-1">
             <button
               type="button"
               onClick={() => setActiveTab("details")}
-              className={`h-9 rounded-xl text-xs font-semibold transition ${
-                activeTab === "details" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+              className={`btn-fluid h-9 text-xs font-semibold ${
+                activeTab === "details"
+                  ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
               }`}
             >
               Ride details
@@ -271,8 +273,10 @@ function RideDetailBody({
             <button
               type="button"
               onClick={() => setActiveTab("chat")}
-              className={`flex h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition ${
-                activeTab === "chat" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+              className={`btn-fluid flex h-9 items-center justify-center gap-1.5 text-xs font-semibold ${
+                activeTab === "chat"
+                  ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
               }`}
             >
               <span>Group chat</span>
@@ -280,8 +284,8 @@ function RideDetailBody({
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                     activeTab === "chat"
-                      ? "bg-white/20 text-white"
-                      : "bg-[var(--accent-soft)] text-[var(--accent)]"
+                      ? "bg-white/25 text-white"
+                      : "bg-[var(--accent-soft)] text-[var(--accent-text)]"
                   }`}
                 >
                   {messageCount}
@@ -293,9 +297,9 @@ function RideDetailBody({
 
         {isMember && activeTab === "chat" ? (
           messages === null || members === null ? (
-            <div className="space-y-2.5">
-              <div className="h-36 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
-              <div className="h-11 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
+            <div className="space-y-2.5" aria-busy="true">
+              <div className="skeleton-glow h-36 rounded-[24px]" />
+              <div className="skeleton-glow h-11 rounded-full" />
             </div>
           ) : (
             <RideChat
@@ -355,20 +359,19 @@ function RideDetailBody({
               The owner moved this ride to <strong>{formatWhen(ride.depart_at)}</strong>. Please accept the new time or leave the ride.
             </p>
             <div className="mt-3 flex gap-2">
-              <motion.button
+              <button
                 type="button"
                 disabled={pending}
-                whileTap={{ scale: 0.98 }}
                 onClick={handleAcceptTime}
-                className="h-10 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
+                className="btn-fluid btn-primary h-10 flex-1 text-xs font-semibold"
               >
                 Accept new time
-              </motion.button>
+              </button>
               <button
                 type="button"
                 disabled={pending}
                 onClick={handleLeave}
-                className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold"
+                className="btn-fluid h-10 border border-[var(--border)] bg-[var(--surface-solid)] px-4 text-xs font-semibold text-[var(--ink)]"
               >
                 Leave
               </button>
@@ -377,25 +380,24 @@ function RideDetailBody({
         )}
 
         {isMember && isActive && !needsTimeAccept && needsConfirm && (
-          <div className="rounded-2xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-4">
-            <p className="text-sm font-bold text-[var(--accent)]">Confirm your seat</p>
+          <div className="rounded-[24px] border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-4">
+            <p className="text-sm font-bold text-[var(--accent-text)]">Confirm your seat</p>
             <p className="mt-1 text-xs text-[var(--ink)]">
               Departure is within 3 hours. Confirm now or your seat will be automatically released 2 hours before departure.
             </p>
-            <motion.button
+            <button
               type="button"
               disabled={pending}
-              whileTap={{ scale: 0.98 }}
               onClick={handleConfirmSeat}
-              className="mt-3 h-10 w-full rounded-xl bg-[var(--accent)] text-xs font-semibold text-white hover:bg-[var(--accent-hover)]"
+              className="btn-fluid btn-primary mt-3 h-10 w-full text-xs font-semibold"
             >
               Yes, I&apos;m still coming
-            </motion.button>
+            </button>
           </div>
         )}
 
         {/* Route & Fare summary */}
-        <div className="rounded-2xl bg-[var(--bg)] p-4">
+        <div className="rounded-[24px] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
           <div className="space-y-1 text-xs text-[var(--ink-muted)]">
             <p>
               <span className="font-semibold text-[var(--ink)]">From:</span> {fromName}
@@ -418,7 +420,7 @@ function RideDetailBody({
             </div>
             <div>
               <p className="text-[11px] text-[var(--ink-muted)]">Your share</p>
-              <p className="text-sm font-bold text-[var(--accent)]">
+              <p className="text-sm font-bold text-[var(--accent-text)]">
                 ~{rupees(isMember ? shareFor(ride.est_fare, displayMembersCount) : ride.share_if_join)}
               </p>
             </div>
@@ -465,29 +467,29 @@ function RideDetailBody({
             <button
               type="button"
               onClick={handleCopyLink}
-              className="text-xs font-semibold text-[var(--accent)] hover:underline"
+              className="text-xs font-semibold text-[var(--accent-text)] hover:underline"
             >
               {copied ? "Link copied!" : "Share ride link"}
             </button>
           </div>
 
           {!isMember ? (
-            <div className="mt-2 rounded-2xl border border-dashed border-[var(--border)] bg-[var(--bg)] p-4 text-center">
+            <div className="mt-2 rounded-[20px] border border-dashed border-[var(--border)] bg-[var(--surface-muted)] p-4 text-center">
               <p className="text-xs font-medium text-[var(--ink-muted)]">
                 Posted by <strong className="text-[var(--ink)]">{ride.creator_name ?? "Student"}</strong>. Join this ride to unlock co-rider phone numbers and the ride group chat.
               </p>
             </div>
           ) : loadingMembers ? (
-            <div className="mt-2 space-y-2">
-              <div className="h-14 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
-              <div className="h-14 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
+            <div className="mt-2 space-y-2" aria-busy="true">
+              <div className="skeleton-glow h-14 rounded-2xl" />
+              <div className="skeleton-glow h-14 rounded-2xl" />
             </div>
           ) : (
             <ul className="mt-2 space-y-2">
               {(members ?? []).map((m) => (
                 <li
                   key={m.user_id}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-solid)] px-4 py-3"
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -513,7 +515,7 @@ function RideDetailBody({
                     </div>
                     <a
                       href={`tel:+91${m.phone}`}
-                      className="mt-0.5 inline-block text-xs font-semibold text-[var(--accent)] hover:underline"
+                      className="mt-0.5 inline-block text-xs font-semibold text-[var(--accent-text)] hover:underline"
                     >
                       +91 {m.phone}
                     </a>
@@ -525,7 +527,7 @@ function RideDetailBody({
                         href={`https://wa.me/91${m.phone}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="rounded-xl bg-[var(--surface-muted)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ink)] hover:bg-[var(--border)]"
+                        className="btn-fluid bg-[var(--surface-muted)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ink)] hover:bg-[var(--surface-hover)]"
                       >
                         WhatsApp
                       </a>
@@ -535,7 +537,7 @@ function RideDetailBody({
                         type="button"
                         onClick={() => onReportMember(ride.id, m)}
                         title={canReportNoShow ? "Report member" : "Report issue (no-show unlocks near departure)"}
-                        className="rounded-xl border border-[var(--border)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ink-muted)] hover:border-[var(--danger)] hover:text-[var(--danger)]"
+                        className="btn-fluid border border-[var(--border)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ink-muted)] hover:border-[var(--danger)] hover:text-[var(--danger)]"
                       >
                         Report
                       </button>
@@ -549,7 +551,7 @@ function RideDetailBody({
 
         {/* Owner: Change time inline form */}
         {isCreator && isActive && editingTime && (
-          <form onSubmit={handleUpdateTime} className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+          <form onSubmit={handleUpdateTime} className="space-y-3 rounded-[24px] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
             <p className="text-xs font-semibold text-[var(--ink)]">
               Change departure time (other members will be notified to re-accept)
             </p>
@@ -559,28 +561,28 @@ function RideDetailBody({
                 required
                 value={newDate}
                 onChange={(e) => setNewDate(e.target.value)}
-                className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm"
+                className="h-11 rounded-full border border-[var(--border)] bg-[var(--surface-solid)] px-3.5 text-sm"
               />
               <input
                 type="time"
                 required
                 value={newTime}
                 onChange={(e) => setNewTime(e.target.value)}
-                className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm"
+                className="h-11 rounded-full border border-[var(--border)] bg-[var(--surface-solid)] px-3.5 text-sm"
               />
             </div>
             <div className="flex gap-2">
               <button
                 type="submit"
                 disabled={pending}
-                className="h-10 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
+                className="btn-fluid btn-primary h-10 flex-1 text-xs font-semibold"
               >
                 {pending ? "Updating…" : "Save new time"}
               </button>
               <button
                 type="button"
                 onClick={() => setEditingTime(false)}
-                className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold"
+                className="btn-fluid h-10 border border-[var(--border)] bg-[var(--surface-solid)] px-4 text-xs font-semibold"
               >
                 Cancel
               </button>
@@ -590,7 +592,7 @@ function RideDetailBody({
 
         {/* Owner: Update fare inline form */}
         {isCreator && isActive && editingFare && (
-          <form onSubmit={handleUpdateFare} className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+          <form onSubmit={handleUpdateFare} className="space-y-3 rounded-[24px] border border-[var(--border)] bg-[var(--surface-muted)] p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-[var(--ink)]">
                 Update estimated cab fare (₹)
@@ -599,7 +601,7 @@ function RideDetailBody({
                 <button
                   type="button"
                   onClick={() => setNewFare(routeEstimate.suggestedFare)}
-                  className="text-[11px] font-semibold text-[var(--accent)] hover:underline"
+                  className="text-[11px] font-semibold text-[var(--accent-text)] hover:underline"
                 >
                   Use Google Maps est. ({rupees(routeEstimate.suggestedFare)})
                 </button>
@@ -616,20 +618,20 @@ function RideDetailBody({
               required
               value={newFare}
               onChange={(e) => setNewFare(Number(e.target.value))}
-              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-semibold"
+              className="h-11 w-full rounded-full border border-[var(--border)] bg-[var(--surface-solid)] px-4 text-sm font-semibold"
             />
             <div className="flex gap-2">
               <button
                 type="submit"
                 disabled={pending}
-                className="h-10 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
+                className="btn-fluid btn-primary h-10 flex-1 text-xs font-semibold"
               >
                 {pending ? "Saving…" : "Save fare"}
               </button>
               <button
                 type="button"
                 onClick={() => setEditingFare(false)}
-                className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold"
+                className="btn-fluid h-10 border border-[var(--border)] bg-[var(--surface-solid)] px-4 text-xs font-semibold"
               >
                 Cancel
               </button>
@@ -647,19 +649,18 @@ function RideDetailBody({
         {isActive && (
           <div className="space-y-2.5 pt-1">
             {!isMember ? (
-              <motion.button
+              <button
                 type="button"
                 disabled={pending || ride.status === "FULL" || ride.seats_left <= 0}
-                whileTap={{ scale: 0.98 }}
                 onClick={handleJoin}
-                className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                className="btn-fluid btn-primary flex h-12 w-full items-center justify-center text-sm font-semibold disabled:opacity-50"
               >
                 {pending
                   ? "Joining…"
                   : ride.status === "FULL" || ride.seats_left <= 0
                     ? "Ride is full"
                     : `Join ride (~${rupees(ride.share_if_join)}/head)`}
-              </motion.button>
+              </button>
             ) : (
               <div className="space-y-2">
                 {isCreator && !editingTime && !editingFare && (
@@ -668,7 +669,7 @@ function RideDetailBody({
                       type="button"
                       disabled={pending}
                       onClick={() => setEditingTime(true)}
-                      className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                      className="btn-fluid h-11 border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)]"
                     >
                       Change time
                     </button>
@@ -679,7 +680,7 @@ function RideDetailBody({
                         setNewFare(ride.est_fare);
                         setEditingFare(true);
                       }}
-                      className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                      className="btn-fluid h-11 border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)]"
                     >
                       Update fare
                     </button>
@@ -687,12 +688,11 @@ function RideDetailBody({
                 )}
 
                 <div className="flex gap-2">
-                  <motion.button
+                  <button
                     type="button"
                     disabled={pending}
-                    whileTap={{ scale: 0.98 }}
                     onClick={handleLeave}
-                    className="h-11 flex-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--danger)] hover:text-[var(--danger)]"
+                    className="btn-fluid h-11 flex-1 border border-[var(--border)] bg-[var(--surface-solid)] text-xs font-semibold text-[var(--ink)] hover:border-[var(--danger)] hover:text-[var(--danger)]"
                   >
                     {pending
                       ? "Leaving…"
@@ -701,14 +701,14 @@ function RideDetailBody({
                         : isCreator
                           ? "Leave & cancel ride"
                           : "Leave ride"}
-                  </motion.button>
+                  </button>
 
                   {isCreator && displayMembersCount > 1 && (
                     <button
                       type="button"
                       disabled={pending}
                       onClick={handleCancel}
-                      className="h-11 rounded-2xl bg-[var(--danger-soft)] px-4 text-xs font-semibold text-[var(--danger)]"
+                      className="btn-fluid h-11 bg-[var(--danger-soft)] px-4 text-xs font-semibold text-[var(--danger)]"
                     >
                       Cancel all
                     </button>

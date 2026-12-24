@@ -10,7 +10,7 @@ export default async function LoginPage({
 }) {
   const profile = await getCurrentProfile();
   if (profile) {
-    if (!profile.full_name || !profile.phone) redirect("/onboarding");
+    if (!profile.full_name || !profile.phone || !profile.gender) redirect("/onboarding");
     redirect("/");
   }
 
@@ -20,7 +20,7 @@ export default async function LoginPage({
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 py-10">
       <div className="mb-7 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent)] text-lg font-bold text-white shadow-sm">
+        <div className="brand-badge mx-auto flex h-14 w-14 items-center justify-center rounded-full text-xl font-bold">
           U
         </div>
         <h1 className="mt-4 text-2xl font-bold tracking-tight">UniLoop</h1>
@@ -29,7 +29,8 @@ export default async function LoginPage({
         </p>
       </div>
 
-      <div className="card-shadow rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 sm:p-7">
+      {/* Near-solid readable card for forms */}
+      <div className="surface-card p-6 sm:p-7">
         <LoginForm
           allowedDomain={allowedEmailDomain()}
           demoEnabled={Boolean(demoPassword())}

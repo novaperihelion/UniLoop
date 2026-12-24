@@ -1,24 +1,190 @@
 @import "tailwindcss";
 
+/* =====================================================================
+   UniLoop Design System Tokens
+   Original blend of Liquid Glass translucency + fluid AI-style glow.
+   All themes (Light, Dark, and HER) override only CSS variables here —
+   zero duplicate components or stylesheets.
+   ===================================================================== */
+
 :root {
-  --bg: #faf9f7;
-  --surface: #ffffff;
-  --surface-muted: #f3f0eb;
-  --ink: #1d1b18;
-  --ink-muted: #6e685f;
-  --border: #e8e3dc;
-  --accent: #e05a3f;
-  --accent-hover: #c94a30;
-  --accent-soft: #fdece8;
-  --success: #2a7f5b;
-  --success-soft: #e7f5ee;
-  --warning: #b86e00;
-  --warning-soft: #fef4e0;
-  --danger: #c63838;
-  --danger-soft: #fdecec;
-  --her: #b83d6a;
-  --her-soft: #fcebf1;
-  --her-border: #f3c4d6;
+  /* Background: soft blue-to-white gradient */
+  --bg-from: #eaf3ff;
+  --bg-mid: #f5f9ff;
+  --bg-to: #ffffff;
+  --bg: #f4f8ff;
+
+  /* Ambient radial highlight behind glass surfaces */
+  --ambient-1: rgba(26, 115, 232, 0.14);
+  --ambient-2: rgba(138, 180, 248, 0.18);
+
+  /* Accent glow (#1A73E8 to #8AB4F8) */
+  --glow-from: #1a73e8;
+  --glow-to: #8ab4f8;
+
+  /* Glass surfaces (nav, toolbars, modals, floating inputs) */
+  --glass-bg: rgba(255, 255, 255, 0.55);
+  --glass-solid: #f7faff;
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-outer-border: rgba(26, 115, 232, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.92);
+  --glass-blur: blur(20px) saturate(180%);
+
+  /* Near-solid readable surfaces (cards, forms, chat, lists — never glass on glass) */
+  --surface: rgba(255, 255, 255, 0.94);
+  --surface-solid: #ffffff;
+  --surface-muted: #edf4ff;
+  --surface-hover: #e3eeff;
+
+  /* Accessible typography (>= 4.5:1 contrast everywhere) */
+  --ink: #0f172a;
+  --ink-muted: #475569;
+  --border: rgba(26, 115, 232, 0.15);
+
+  /* Primary interactive accent (4.56:1 with white text) */
+  --accent: #1a73e8;
+  --accent-hover: #155ec0;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(26, 115, 232, 0.11);
+  --accent-text: #155ec0;
+  --btn-secondary-bg: #0f172a;
+  --btn-secondary-ink: #ffffff;
+
+  /* Semantic statuses (>= 4.5:1 contrast) */
+  --success: #146c43;
+  --success-soft: rgba(20, 108, 67, 0.11);
+  --warning: #9a5700;
+  --warning-soft: rgba(154, 87, 0, 0.12);
+  --danger: #b42318;
+  --danger-soft: rgba(180, 35, 24, 0.11);
+
+  /* HER badge & toggle accent (used when previewing HER cards in default mode) */
+  --her: #a8336a;
+  --her-soft: rgba(168, 51, 106, 0.12);
+  --her-border: rgba(168, 51, 106, 0.32);
+
+  /* Shadows & Radii */
+  --shadow-card: 0 4px 20px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-glass: 0 10px 32px rgba(26, 115, 232, 0.09), 0 2px 8px rgba(15, 23, 42, 0.05);
+  --shadow-modal: 0 24px 60px rgba(15, 23, 42, 0.18), 0 4px 16px rgba(26, 115, 232, 0.1);
+  --shadow-glow: 0 6px 22px rgba(26, 115, 232, 0.28);
+  --radius-card: 24px;
+  --radius-pill: 9999px;
+
+  /* Fluid motion tokens */
+  --ease-fluid: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-hover: 150ms;
+  --dur-panel: 300ms;
+  --dur-enter: 500ms;
+  --dur-theme: 600ms;
+}
+
+/* Dark mode (deep navy) — applies unless HER mode is explicitly active */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="her"]) {
+    --bg-from: #070c1c;
+    --bg-mid: #0c1429;
+    --bg-to: #101b36;
+    --bg: #0a1124;
+
+    --ambient-1: rgba(26, 115, 232, 0.22);
+    --ambient-2: rgba(138, 180, 248, 0.14);
+
+    --glow-from: #1a73e8;
+    --glow-to: #8ab4f8;
+
+    --glass-bg: rgba(20, 22, 30, 0.6);
+    --glass-solid: #141824;
+    --glass-border: rgba(138, 180, 248, 0.22);
+    --glass-outer-border: rgba(138, 180, 248, 0.18);
+    --glass-highlight: rgba(255, 255, 255, 0.16);
+
+    --surface: rgba(19, 24, 38, 0.94);
+    --surface-solid: #131826;
+    --surface-muted: #1b2439;
+    --surface-hover: #232e47;
+
+    --ink: #f1f5ff;
+    --ink-muted: #aebcd6;
+    --border: rgba(138, 180, 248, 0.18);
+
+    --accent: #1a73e8;
+    --accent-hover: #2d83f2;
+    --accent-ink: #ffffff;
+    --accent-soft: rgba(138, 180, 248, 0.16);
+    --accent-text: #8ab4f8;
+    --btn-secondary-bg: #24314f;
+    --btn-secondary-ink: #f1f5ff;
+
+    --success: #5eead4;
+    --success-soft: rgba(94, 234, 212, 0.14);
+    --warning: #fcd34d;
+    --warning-soft: rgba(252, 211, 77, 0.16);
+    --danger: #fca5a5;
+    --danger-soft: rgba(252, 165, 165, 0.16);
+
+    --her: #f9a8d4;
+    --her-soft: rgba(249, 168, 212, 0.16);
+    --her-border: rgba(249, 168, 212, 0.34);
+
+    --shadow-card: 0 6px 24px rgba(0, 0, 0, 0.32), 0 1px 2px rgba(0, 0, 0, 0.22);
+    --shadow-glass: 0 12px 36px rgba(0, 0, 0, 0.4), 0 2px 10px rgba(26, 115, 232, 0.12);
+    --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.56);
+    --shadow-glow: 0 6px 24px rgba(26, 115, 232, 0.42);
+  }
+}
+
+/* HER Mode visual theme — overrides ONLY color variables; zero leftover blue */
+:root[data-theme="her"] {
+  --bg-from: #fff5f8;
+  --bg-mid: #ffe8f0;
+  --bg-to: #ffd9e6;
+  --bg: #fff5f8;
+
+  --ambient-1: rgba(255, 179, 204, 0.36);
+  --ambient-2: rgba(230, 199, 245, 0.34);
+
+  --glow-from: #ffb3cc;
+  --glow-to: #e6c7f5;
+
+  --glass-bg: rgba(255, 240, 246, 0.6);
+  --glass-solid: #fff0f6;
+  --glass-border: rgba(255, 255, 255, 0.82);
+  --glass-outer-border: rgba(168, 51, 106, 0.18);
+  --glass-highlight: rgba(255, 255, 255, 0.96);
+
+  --surface: rgba(255, 251, 253, 0.94);
+  --surface-solid: #fffbfd;
+  --surface-muted: #fde7f0;
+  --surface-hover: #fbd9e7;
+
+  --ink: #4a1f35;
+  --ink-muted: #75405b;
+  --border: rgba(168, 51, 106, 0.18);
+
+  --accent: #a8336a;
+  --accent-hover: #8d2757;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(168, 51, 106, 0.13);
+  --accent-text: #8d2757;
+  --btn-secondary-bg: #4a1f35;
+  --btn-secondary-ink: #ffffff;
+
+  --success: #1c6b48;
+  --success-soft: rgba(28, 107, 72, 0.12);
+  --warning: #8f4e00;
+  --warning-soft: rgba(143, 78, 0, 0.13);
+  --danger: #9f1d35;
+  --danger-soft: rgba(159, 29, 53, 0.12);
+
+  --her: #a8336a;
+  --her-soft: rgba(168, 51, 106, 0.14);
+  --her-border: rgba(168, 51, 106, 0.35);
+
+  --shadow-card: 0 4px 20px rgba(74, 31, 53, 0.07), 0 1px 2px rgba(74, 31, 53, 0.04);
+  --shadow-glass: 0 10px 32px rgba(168, 51, 106, 0.11), 0 2px 8px rgba(74, 31, 53, 0.05);
+  --shadow-modal: 0 24px 60px rgba(74, 31, 53, 0.2), 0 4px 16px rgba(168, 51, 106, 0.12);
+  --shadow-glow: 0 6px 22px rgba(168, 51, 106, 0.32);
 }
 
 @theme inline {
@@ -34,26 +200,280 @@
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
-html,
-body {
+/* =====================================================================
+   Base Canvas & Ambient Gradient
+   ===================================================================== */
+
+html {
   background-color: var(--bg);
   color: var(--ink);
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Soft card shadow matching Pinterest-style floating cards */
+body {
+  min-height: 100dvh;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(640px 420px at 12% -6%, var(--ambient-1), transparent 70%),
+    radial-gradient(560px 400px at 92% 8%, var(--ambient-2), transparent 68%),
+    linear-gradient(180deg, var(--bg-from) 0%, var(--bg-mid) 48%, var(--bg-to) 100%);
+  background-attachment: fixed;
+  color: var(--ink);
+}
+
+/* Cross-fade fallback when View Transitions API is unavailable */
+html.theme-crossfade,
+html.theme-crossfade * {
+  transition:
+    background-color 300ms var(--ease-fluid),
+    border-color 300ms var(--ease-fluid),
+    color 300ms var(--ease-fluid),
+    box-shadow 300ms var(--ease-fluid) !important;
+}
+
+/* =====================================================================
+   Liquid Glass & Near-Solid Surface Primitives
+   Rule: Glass ONLY on nav, toolbars, floating inputs, modals & menus.
+   Near-solid surfaces for cards, forms, long text, chat & tables.
+   Never stack glass on glass.
+   ===================================================================== */
+
+.glass-panel {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 0 0 1px var(--glass-outer-border),
+    var(--shadow-glass);
+}
+
+.glass-modal {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 0 0 1px var(--glass-outer-border),
+    var(--shadow-modal);
+}
+
+.surface-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    var(--shadow-card);
+}
+
 .card-shadow {
-  box-shadow: 0 2px 12px rgba(29, 27, 24, 0.05), 0 1px 2px rgba(29, 27, 24, 0.04);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    var(--shadow-card);
 }
 
 .card-shadow-lg {
-  box-shadow: 0 12px 32px rgba(29, 27, 24, 0.1), 0 2px 6px rgba(29, 27, 24, 0.05);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    var(--shadow-modal);
+}
+
+/* Solid fallback when backdrop-filter is unsupported or user prefers reduced transparency */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-panel,
+  .glass-modal {
+    background: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-panel,
+  .glass-modal {
+    background: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .surface-card {
+    background: var(--surface-solid);
+  }
+}
+
+/* =====================================================================
+   Fluid AI-Style Interactive Controls & Glow Rings
+   ===================================================================== */
+
+.btn-fluid {
+  border-radius: var(--radius-pill);
+  transition:
+    transform var(--dur-hover) var(--ease-fluid),
+    box-shadow var(--dur-hover) var(--ease-fluid),
+    background-color var(--dur-hover) var(--ease-fluid),
+    border-color var(--dur-hover) var(--ease-fluid),
+    color var(--dur-hover) var(--ease-fluid),
+    opacity var(--dur-hover) var(--ease-fluid);
+}
+
+.btn-fluid:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.btn-fluid:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  box-shadow: var(--shadow-glow);
+}
+
+/* Gradient glow ring on main inputs (focus + active processing) */
+.input-glow {
+  position: relative;
+  border-radius: var(--radius-pill);
+  padding: 2px;
+  background: var(--border);
+  transition:
+    background var(--dur-panel) var(--ease-fluid),
+    box-shadow var(--dur-panel) var(--ease-fluid);
+}
+
+.input-glow:focus-within,
+.input-glow[data-processing="true"] {
+  background: linear-gradient(120deg, var(--glow-from), var(--glow-to), var(--glow-from));
+  background-size: 220% 220%;
+  animation: glow-drift 3.2s var(--ease-fluid) infinite;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--glow-from) 16%, transparent);
+}
+
+.input-glow > input,
+.input-glow > .input-glow-inner {
+  width: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--surface-solid);
+}
+
+/* Slow pulsing gradient glow loader (replaces plain spinners/grey boxes) */
+.skeleton-glow {
+  background: linear-gradient(
+    115deg,
+    var(--surface-muted) 15%,
+    color-mix(in srgb, var(--glow-from) 16%, var(--surface-muted)) 45%,
+    color-mix(in srgb, var(--glow-to) 24%, var(--surface-muted)) 60%,
+    var(--surface-muted) 88%
+  );
+  background-size: 240% 240%;
+  animation: glow-pulse 2.4s var(--ease-fluid) infinite;
+}
+
+.ai-loading-pill {
+  background: linear-gradient(110deg, var(--glow-from), var(--glow-to), var(--glow-from));
+  background-size: 220% 220%;
+  animation: glow-drift 2.4s var(--ease-fluid) infinite;
+}
+
+/* Brief pink glow pulse on HER button press */
+.her-pulse {
+  animation: her-glow-burst 550ms var(--ease-fluid) 1;
+}
+
+/* Brand mark gradient (follows active theme — blue glow or pink-lavender glow) */
+.brand-badge {
+  background: linear-gradient(135deg, var(--accent), var(--glow-to));
+  color: var(--accent-ink);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* Keyboard focus ring — always theme-aware (never hard-coded blue) */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.input-glow :focus-visible {
+  outline: none;
 }
 
 /* Safe-area padding for phones with bottom home indicators */
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
+
+/* =====================================================================
+   View Transitions API — Expanding Circle Theme Reveal
+   ===================================================================== */
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+/* =====================================================================
+   Keyframes (transform / opacity / background-position only)
+   ===================================================================== */
+
+@keyframes glow-drift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes glow-pulse {
+  0% {
+    background-position: 0% 50%;
+    opacity: 0.72;
+  }
+  50% {
+    background-position: 100% 50%;
+    opacity: 1;
+  }
+  100% {
+    background-position: 0% 50%;
+    opacity: 0.72;
+  }
+}
+
+@keyframes her-glow-burst {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 179, 204, 0.75);
+  }
+  70% {
+    box-shadow: 0 0 0 12px rgba(230, 199, 245, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(230, 199, 245, 0);
+  }
+}
+
+/* =====================================================================
+   Reduced Motion Safety
+   ===================================================================== */
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -63,5 +483,10 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .btn-fluid:hover:not(:disabled),
+  .btn-fluid:active:not(:disabled) {
+    transform: none;
   }
 }

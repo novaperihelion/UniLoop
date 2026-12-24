@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "motion/react";
 import { saveProfileAction } from "@/app/profile/actions";
 import type { Gender } from "@/lib/types";
 
@@ -53,35 +52,39 @@ export function OnboardingForm({
         <label htmlFor="full-name" className="block text-sm font-semibold">
           Your name
         </label>
-        <input
-          id="full-name"
-          type="text"
-          required
-          minLength={2}
-          maxLength={60}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Asha Verma"
-          className="mt-1.5 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 text-base outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
-        />
+        <div className="input-glow mt-1.5" data-processing={pending ? "true" : "false"}>
+          <input
+            id="full-name"
+            type="text"
+            required
+            minLength={2}
+            maxLength={60}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Asha Verma"
+            className="h-12 px-4 text-base text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none"
+          />
+        </div>
       </div>
 
       <div>
         <label htmlFor="phone" className="block text-sm font-semibold">
           Mobile number (India)
         </label>
-        <div className="mt-1.5 flex items-center rounded-2xl border border-[var(--border)] bg-[var(--bg)] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)]">
-          <span className="pl-4 text-sm font-medium text-[var(--ink-muted)]">+91</span>
-          <input
-            id="phone"
-            type="tel"
-            inputMode="numeric"
-            required
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="98765 43210"
-            className="h-12 w-full bg-transparent px-3 text-base outline-none"
-          />
+        <div className="input-glow mt-1.5" data-processing={pending ? "true" : "false"}>
+          <div className="input-glow-inner flex items-center">
+            <span className="pl-4 text-sm font-medium text-[var(--ink-muted)]">+91</span>
+            <input
+              id="phone"
+              type="tel"
+              inputMode="numeric"
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="98765 43210"
+              className="h-12 w-full rounded-r-full bg-transparent px-3 text-base text-[var(--ink)] outline-none"
+            />
+          </div>
         </div>
         <p className="mt-1.5 text-xs text-[var(--ink-muted)]">
           Private by default: only visible to students who are in the same ride with you.
@@ -95,13 +98,14 @@ export function OnboardingForm({
             <button
               key={opt.value}
               type="button"
+              aria-pressed={gender === opt.value}
               onClick={() => setGender(opt.value)}
-              className={`h-11 rounded-2xl border px-3 text-xs font-semibold transition ${
+              className={`btn-fluid h-11 border px-3 text-xs font-semibold ${
                 gender === opt.value
                   ? opt.value === "female"
                     ? "border-[var(--her)] bg-[var(--her-soft)] text-[var(--her)]"
-                    : "border-[var(--ink)] bg-[var(--ink)] text-white"
-                  : "border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--accent)]"
+                    : "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
+                  : "border-[var(--border)] bg-[var(--surface-solid)] text-[var(--ink)] hover:border-[var(--accent)]"
               }`}
             >
               {opt.label}
@@ -119,14 +123,13 @@ export function OnboardingForm({
         </div>
       )}
 
-      <motion.button
+      <button
         type="submit"
         disabled={pending}
-        whileTap={{ scale: 0.98 }}
-        className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
+        className="btn-fluid btn-primary flex h-12 w-full items-center justify-center text-sm font-semibold disabled:opacity-60"
       >
         {pending ? "Saving…" : "Save and explore rides"}
-      </motion.button>
+      </button>
     </form>
   );
 }

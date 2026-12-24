@@ -69,10 +69,10 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
         {step === "email" ? (
           <motion.form
             key="email-step"
-            initial={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
             onSubmit={handleSendCode}
             className="space-y-4"
           >
@@ -80,16 +80,18 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
               <label htmlFor="email" className="block text-sm font-semibold text-[var(--ink)]">
                 College email
               </label>
-              <input
-                id="email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={allowedDomain ? `you@${allowedDomain}` : "you@college.edu"}
-                className="mt-1.5 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 text-base text-[var(--ink)] outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
-              />
+              <div className="input-glow mt-1.5" data-processing={pending ? "true" : "false"}>
+                <input
+                  id="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={allowedDomain ? `you@${allowedDomain}` : "you@college.edu"}
+                  className="h-12 px-4 text-base text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none"
+                />
+              </div>
               {allowedDomain && (
                 <p className="mt-1.5 text-xs text-[var(--ink-muted)]">
                   Only <strong>@{allowedDomain}</strong> emails can sign in.
@@ -97,22 +99,21 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
               )}
             </div>
 
-            <motion.button
+            <button
               type="submit"
               disabled={pending}
-              whileTap={{ scale: 0.98 }}
-              className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
+              className="btn-fluid btn-primary flex h-12 w-full items-center justify-center text-sm font-semibold disabled:opacity-60"
             >
               {pending ? "Sending code…" : "Send one-time code"}
-            </motion.button>
+            </button>
           </motion.form>
         ) : (
           <motion.form
             key="code-step"
-            initial={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
             onSubmit={handleVerifyCode}
             className="space-y-4"
           >
@@ -120,28 +121,29 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
               <label htmlFor="otp" className="block text-sm font-semibold text-[var(--ink)]">
                 6-digit code
               </label>
-              <input
-                id="otp"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                required
-                maxLength={8}
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="123456"
-                className="mt-1.5 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 text-center text-lg font-semibold tracking-[0.25em] text-[var(--ink)] outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
-              />
+              <div className="input-glow mt-1.5" data-processing={pending ? "true" : "false"}>
+                <input
+                  id="otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  required
+                  maxLength={8}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="123456"
+                  className="h-12 px-4 text-center text-lg font-semibold tracking-[0.25em] text-[var(--ink)] outline-none"
+                />
+              </div>
             </div>
 
-            <motion.button
+            <button
               type="submit"
               disabled={pending}
-              whileTap={{ scale: 0.98 }}
-              className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
+              className="btn-fluid btn-primary flex h-12 w-full items-center justify-center text-sm font-semibold disabled:opacity-60"
             >
               {pending ? "Verifying…" : "Verify & continue"}
-            </motion.button>
+            </button>
 
             <button
               type="button"
@@ -151,13 +153,17 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
                 setCode("");
                 setError(null);
               }}
-              className="w-full py-2 text-center text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              className="btn-fluid w-full py-2 text-center text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
             >
               Use a different email
             </button>
           </motion.form>
         )}
       </AnimatePresence>
+
+      {pending && (
+        <div className="ai-loading-pill h-1 w-full rounded-full" aria-hidden="true" />
+      )}
 
       {info && (
         <div className="rounded-2xl bg-[var(--success-soft)] px-4 py-3 text-xs font-medium text-[var(--success)]">
@@ -180,24 +186,22 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
             Try the full app with isolated sample data — no college email needed.
           </p>
           <div className="mt-3 grid grid-cols-2 gap-2.5">
-            <motion.button
+            <button
               type="button"
               disabled={pending}
-              whileTap={{ scale: 0.98 }}
               onClick={() => handleDemo("student")}
-              className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)] disabled:opacity-60"
+              className="btn-fluid h-11 border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-60"
             >
               Demo Student
-            </motion.button>
-            <motion.button
+            </button>
+            <button
               type="button"
               disabled={pending}
-              whileTap={{ scale: 0.98 }}
               onClick={() => handleDemo("admin")}
-              className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)] disabled:opacity-60"
+              className="btn-fluid h-11 border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-60"
             >
               Demo Admin
-            </motion.button>
+            </button>
           </div>
         </div>
       )}

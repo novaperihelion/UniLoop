@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { motion } from "motion/react";
 import { reportUserAction } from "@/app/admin/actions";
 import { BottomSheet } from "@/components/bottom-sheet";
 import type { ReportReason, RideMember } from "@/lib/types";
@@ -73,7 +72,7 @@ export function ReportMemberSheet({ target, onClose }: ReportMemberSheetProps) {
           <button
             type="button"
             onClick={handleClose}
-            className="h-11 w-full rounded-2xl bg-[var(--ink)] text-sm font-semibold text-white"
+            className="btn-fluid btn-primary h-11 w-full text-sm font-semibold"
           >
             Done
           </button>
@@ -84,10 +83,10 @@ export function ReportMemberSheet({ target, onClose }: ReportMemberSheetProps) {
             {REASONS.map((r) => (
               <label
                 key={r.value}
-                className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 transition ${
+                className={`flex cursor-pointer items-start gap-3 rounded-[20px] border p-3.5 transition ${
                   reason === r.value
-                    ? "border-[var(--accent)] bg-[var(--accent-soft)]/50"
-                    : "border-[var(--border)] bg-[var(--bg)]"
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+                    : "border-[var(--border)] bg-[var(--surface-solid)]"
                 }`}
               >
                 <input
@@ -117,7 +116,7 @@ export function ReportMemberSheet({ target, onClose }: ReportMemberSheetProps) {
               value={details}
               onChange={(e) => setDetails(e.target.value)}
               placeholder="What happened? e.g. Waited 15 mins at main gate, phone unreachable."
-              className="mt-1 w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5 text-sm outline-none focus:border-[var(--accent)]"
+              className="mt-1 w-full resize-none rounded-[20px] border border-[var(--border)] bg-[var(--surface-solid)] p-3.5 text-sm outline-none focus:border-[var(--accent)]"
             />
           </div>
 
@@ -127,14 +126,13 @@ export function ReportMemberSheet({ target, onClose }: ReportMemberSheetProps) {
             </div>
           )}
 
-          <motion.button
+          <button
             type="submit"
             disabled={pending}
-            whileTap={{ scale: 0.98 }}
-            className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--danger)] text-sm font-semibold text-white disabled:opacity-60"
+            className="btn-fluid flex h-12 w-full items-center justify-center bg-[var(--danger)] text-sm font-semibold text-white disabled:opacity-60"
           >
             {pending ? "Submitting…" : "Submit report"}
-          </motion.button>
+          </button>
         </form>
       )}
     </BottomSheet>

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { motion } from "motion/react";
 import { getRideMessagesAction, sendRideMessageAction } from "@/app/rides/actions";
 import { getSupabase } from "@/lib/supabase/client";
 import { formatTime } from "@/lib/time";
@@ -118,12 +117,12 @@ export function RideChat({
 
   return (
     <div className="flex flex-col space-y-3">
-      <div className="rounded-2xl bg-[var(--bg)] px-3.5 py-2.5 text-[11px] text-[var(--ink-muted)]">
-        Private to the <strong>{members.length}</strong> student{members.length === 1 ? "" : "s"} in this ride — coordinate luggage space, cab size, and pickup point here.
+      <div className="rounded-2xl bg-[var(--surface-muted)] px-3.5 py-2.5 text-[11px] text-[var(--ink-muted)]">
+        Private to the <strong className="text-[var(--ink)]">{members.length}</strong> student{members.length === 1 ? "" : "s"} in this ride — coordinate luggage space, cab size, and pickup point here.
       </div>
 
-      {/* Message list */}
-      <div className="max-h-[42dvh] min-h-[180px] space-y-2.5 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
+      {/* Near-solid readable message list */}
+      <div className="max-h-[42dvh] min-h-[180px] space-y-2.5 overflow-y-auto rounded-[24px] border border-[var(--border)] bg-[var(--surface-solid)] p-3.5">
         {messages.length === 0 ? (
           <div className="flex h-36 flex-col items-center justify-center text-center">
             <p className="text-sm font-semibold text-[var(--ink)]">No messages yet</p>
@@ -145,8 +144,8 @@ export function RideChat({
                 <div
                   className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed break-words ${
                     mine
-                      ? "rounded-br-md bg-[var(--accent)] text-white"
-                      : "rounded-bl-md border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)]"
+                      ? "rounded-br-md bg-[var(--accent)] text-[var(--accent-ink)]"
+                      : "rounded-bl-md border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink)]"
                   }`}
                 >
                   {msg.body}
@@ -158,7 +157,7 @@ export function RideChat({
         <div ref={bottomRef} />
       </div>
 
-      {/* Quick luggage / pickup starter chips */}
+      {/* Quick luggage / pickup starter pills */}
       {!disabled && (
         <div className="flex flex-wrap gap-1.5">
           {QUICK_PROMPTS.map((q) => (
@@ -167,7 +166,7 @@ export function RideChat({
               type="button"
               disabled={sending}
               onClick={() => setDraft(q)}
-              className="rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-1 text-[11px] font-medium text-[var(--ink-muted)] transition hover:border-[var(--accent)] hover:text-[var(--ink)]"
+              className="btn-fluid border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-1 text-[11px] font-medium text-[var(--ink-muted)] hover:border-[var(--accent)] hover:text-[var(--ink)]"
             >
               {q}
             </button>
@@ -181,28 +180,29 @@ export function RideChat({
         </div>
       )}
 
-      {/* Composer */}
+      {/* Composer with AI-style gradient glow ring on focus & while sending */}
       {disabled ? (
         <p className="text-center text-xs text-[var(--ink-muted)]">Chat is closed for this ride.</p>
       ) : (
         <form onSubmit={handleSubmit} className="flex items-center gap-2">
-          <input
-            type="text"
-            maxLength={500}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Ask about luggage, gate, or cab size…"
-            aria-label="Message co-riders"
-            className="h-11 flex-1 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 text-sm outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
-          />
-          <motion.button
+          <div className="input-glow flex-1" data-processing={sending ? "true" : "false"}>
+            <input
+              type="text"
+              maxLength={500}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="Ask about luggage, gate, or cab size…"
+              aria-label="Message co-riders"
+              className="h-11 px-4 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none"
+            />
+          </div>
+          <button
             type="submit"
             disabled={sending || !draft.trim()}
-            whileTap={{ scale: 0.96 }}
-            className="h-11 shrink-0 rounded-2xl bg-[var(--accent)] px-4 text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
+            className="btn-fluid btn-primary h-11 shrink-0 px-5 text-sm font-semibold disabled:opacity-50"
           >
             {sending ? "…" : "Send"}
-          </motion.button>
+          </button>
         </form>
       )}
     </div>
