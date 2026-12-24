@@ -1,4 +1,5 @@
 import { getPlaces, requireProfile } from "@/lib/auth";
+import { getRouteEstimatesForRides } from "@/lib/routes.server";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { RidesFeedClient } from "@/components/rides-feed-client";
 import type { Ride } from "@/lib/types";
@@ -23,11 +24,15 @@ export default async function SearchPage({
     .order("depart_at", { ascending: true })
     .limit(100);
 
+  const rides = (data as Ride[]) ?? [];
+  const routeEstimates = await getRouteEstimatesForRides(rides, places);
+
   return (
     <RidesFeedClient
-      rides={(data as Ride[]) ?? []}
+      rides={rides}
       places={places}
       currentUserId={profile.id}
+      routeEstimates={routeEstimates}
       initialSelectedRideId={params.ride}
     />
   );

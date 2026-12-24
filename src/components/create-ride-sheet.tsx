@@ -1,11 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
-import { createRideAction } from "@/app/rides/actions";
+import { createRideAction, getRouteEstimateAction } from "@/app/rides/actions";
 import { BottomSheet } from "@/components/bottom-sheet";
+import { ExternalRideLinksBar } from "@/components/external-ride-links";
 import { rupees, shareFor, suggestedFare } from "@/lib/fare";
+import { formatDurationMin, type RouteEstimate } from "@/lib/routes";
 import { suggestedDeparture } from "@/lib/time";
 import type { Place } from "@/lib/types";
 
@@ -43,11 +45,51 @@ export function CreateRideSheet({
     const t = places.find((p) => p.id === (defaultTo || "hyd-airport"));
     return suggestedFare(f?.kind, t?.kind);
   });
+  const [fareEditedManually, setFareEditedManually] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [routeEstimate, setRouteEstimate] = useState<RouteEstimate | null>(null);
+  const [loadingRoute, setLoadingRoute] = useState(false);
   const [pending, startTransition] = useTransition();
 
+  const lastFetchedKey = useRef<string>("");
+
+  const fromObj = places.find((p) => p.id === fromPlace);
+  const toObj = places.find((p) => p.id === toPlace);
+
+  // Fetch live Google Maps Routes API distance, traffic ETA & smart fare when
+  // the sheet is open and the route changes (deduplicated, never polled).
+  useEffect(() => {
+    if (!open || !fromPlace || !toPlace || fromPlace === toPlace) return;
+    const reqKey = `${fromPlace}->${toPlace}|${date}|${time}`;
+    if (lastFetchedKey.current === reqKey) return;
+    lastFetchedKey.current = reqKey;
+
+    let active = true;
+    const timer = setTimeout(() => {
+      setLoadingRoute(true);
+      getRouteEstimateAction({ fromPlace, toPlace, date, time }).then((res) => {
+        if (!active) return;
+        setLoadingRoute(false);
+        if (res.ok) {
+          setRouteEstimate(res.data);
+          if (!fareEditedManually) {
+            setFare(res.data.suggestedFare);
+          }
+        } else {
+          setRouteEstimate(null);
+        }
+      });
+    }, 250);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [open, fromPlace, toPlace, date, time, fareEditedManually]);
+
   function handleSwap() {
+    setFareEditedManually(false);
     setFromPlace(toPlace);
     setToPlace(fromPlace);
   }
@@ -55,6 +97,7 @@ export function CreateRideSheet({
   function handleRouteChange(nextFrom: string, nextTo: string) {
     setFromPlace(nextFrom);
     setToPlace(nextTo);
+    setFareEditedManually(false);
     const f = places.find((p) => p.id === nextFrom);
     const t = places.find((p) => p.id === nextTo);
     setFare(suggestedFare(f?.kind, t?.kind));
@@ -78,6 +121,7 @@ export function CreateRideSheet({
         return;
       }
       setNote("");
+      setFareEditedManually(false);
       router.refresh();
       onClose();
       if (res.data?.id && onCreated) onCreated(res.data.id);
@@ -89,7 +133,7 @@ export function CreateRideSheet({
       open={open}
       onClose={onClose}
       title="Post a ride"
-      subtitle="Times are in IST (Asia/Kolkata). You can have up to 3 upcoming rides."
+      subtitle="Times are in IST (Asia/Kolkata). You can update the fare later after booking."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Route */}
@@ -140,6 +184,32 @@ export function CreateRideSheet({
             </select>
           </div>
         </div>
+
+        {/* Live Google Maps Distance, ETA & Smart Fare card */}
+        {loadingRoute ? (
+          <div className="h-14 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
+        ) : routeEstimate ? (
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold text-[var(--ink)]">
+                {routeEstimate.distanceKm.toFixed(1)} km · {formatDurationMin(routeEstimate.durationMin)} in traffic
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setFare(routeEstimate.suggestedFare);
+                  setFareEditedManually(false);
+                }}
+                className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--accent)]"
+              >
+                Use ~{rupees(routeEstimate.suggestedFare)}
+              </button>
+            </div>
+            <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
+              Smart estimate ({routeEstimate.fareBreakdown}) · Powered by Google Maps
+            </p>
+          </div>
+        ) : null}
 
         {/* Date & Time */}
         <div className="grid grid-cols-2 gap-3">
@@ -212,10 +282,23 @@ export function CreateRideSheet({
             step={50}
             required
             value={fare}
-            onChange={(e) => setFare(Number(e.target.value))}
+            onChange={(e) => {
+              setFare(Number(e.target.value));
+              setFareEditedManually(true);
+            }}
             className="mt-1 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 text-base font-semibold outline-none focus:border-[var(--accent)]"
           />
         </div>
+
+        {/* Quick-check Uber / Rapido / Google Maps */}
+        <ExternalRideLinksBar
+          fromPlace={fromPlace}
+          toPlace={toPlace}
+          fromObj={fromObj}
+          toObj={toObj}
+          estimate={routeEstimate}
+          label="Verify live price before posting"
+        />
 
         {/* Note */}
         <div>

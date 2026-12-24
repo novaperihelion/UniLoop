@@ -1,23 +1,55 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ReportMemberSheet } from "@/components/report-member-sheet";
 import { RideCard } from "@/components/ride-card";
 import { RideDetailSheet } from "@/components/ride-detail-sheet";
+import { routeKey, type RouteEstimate } from "@/lib/routes";
+import { getSupabase } from "@/lib/supabase/client";
 import type { MyRide, Place, RideMember } from "@/lib/types";
 
 interface MyRidesClientProps {
   rides: MyRide[];
   places: Place[];
   currentUserId: string;
+  routeEstimates: Record<string, RouteEstimate>;
   nowIso: string;
 }
 
-export function MyRidesClient({ rides, places, currentUserId, nowIso }: MyRidesClientProps) {
+export function MyRidesClient({
+  rides,
+  places,
+  currentUserId,
+  routeEstimates,
+  nowIso,
+}: MyRidesClientProps) {
+  const router = useRouter();
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<{ rideId: string; member: RideMember } | null>(null);
+
+  useEffect(() => {
+    const supabase = getSupabase();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const channel = supabase
+      .channel("my-rides-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "rides" },
+        () => {
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(() => router.refresh(), 300);
+        },
+      )
+      .subscribe();
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
+  }, [router]);
 
   const placesById = useMemo(
     () => Object.fromEntries(places.map((p) => [p.id, p])),
@@ -124,6 +156,7 @@ export function MyRidesClient({ rides, places, currentUserId, nowIso }: MyRidesC
                 key={ride.id}
                 ride={ride}
                 placesById={placesById}
+                routeEstimate={routeEstimates[routeKey(ride.from_place, ride.to_place)]}
                 index={idx}
                 badgeText={badgeText}
                 badgeTone={badgeTone}
@@ -138,6 +171,9 @@ export function MyRidesClient({ rides, places, currentUserId, nowIso }: MyRidesC
         ride={selectedRide}
         currentUserId={currentUserId}
         placesById={placesById}
+        routeEstimate={
+          selectedRide ? routeEstimates[routeKey(selectedRide.from_place, selectedRide.to_place)] : undefined
+        }
         onClose={() => setSelectedId(null)}
         onReportMember={(rideId, member) => setReportTarget({ rideId, member })}
       />

@@ -2,6 +2,7 @@
 
 import { motion } from "motion/react";
 import { rupees } from "@/lib/fare";
+import { formatDurationMin, type RouteEstimate } from "@/lib/routes";
 import { formatDay, formatTime, relativeFromNow } from "@/lib/time";
 import type { Place, Ride } from "@/lib/types";
 
@@ -10,6 +11,7 @@ interface RideCardProps {
   placesById: Record<string, Place>;
   index: number;
   onSelect: (ride: Ride) => void;
+  routeEstimate?: RouteEstimate;
   badgeText?: string;
   badgeTone?: "warning" | "accent" | "success";
 }
@@ -19,6 +21,7 @@ export function RideCard({
   placesById,
   index,
   onSelect,
+  routeEstimate,
   badgeText,
   badgeTone = "accent",
 }: RideCardProps) {
@@ -90,6 +93,13 @@ export function RideCard({
         </p>
         {!isInactive && (
           <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">{relativeFromNow(ride.depart_at)}</p>
+        )}
+        {routeEstimate && (
+          <p className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-[var(--surface-muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
+            <span>{routeEstimate.distanceKm.toFixed(1)} km</span>
+            <span>·</span>
+            <span>{formatDurationMin(routeEstimate.durationMin)}</span>
+          </p>
         )}
       </div>
 

@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getLiveRouteEstimate, type RouteEstimateResult } from "@/lib/routes.server";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { istInputToISO } from "@/lib/time";
-import type { Ride, RideMember } from "@/lib/types";
+import type { Place, Ride, RideMember } from "@/lib/types";
 
 export interface ActionResult<T = undefined> {
   ok: boolean;
@@ -121,4 +122,51 @@ export async function acceptTimeChangeAction(rideId: string): Promise<ActionResu
   revalidatePath("/my-rides");
   revalidatePath("/alerts");
   return { ok: true };
+}
+
+export async function updateRideFareAction(rideId: string, fare: number): Promise<ActionResult<Ride>> {
+  const supabase = await createSupabaseServer();
+  const { data, error } = await supabase.rpc("update_ride_fare", {
+    p_ride: rideId,
+    p_fare: Math.round(fare),
+  });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/");
+  revalidatePath("/my-rides");
+  return { ok: true, data: data as Ride };
+}
+
+export async function getRouteEstimateAction(input: {
+  fromPlace: string;
+  toPlace: string;
+  date?: string;
+  time?: string;
+}): Promise<RouteEstimateResult> {
+  let departAtIso: string | undefined;
+  if (input.date && input.time) {
+    try {
+      departAtIso = istInputToISO(input.date, input.time);
+    } catch {
+      departAtIso = undefined;
+    }
+  }
+
+  const supabase = await createSupabaseServer();
+  const { data: places } = await supabase
+    .from("places")
+    .select("*")
+    .in("id", [input.fromPlace, input.toPlace]);
+
+  const list = (places as Place[]) ?? [];
+  const fromObj = list.find((p) => p.id === input.fromPlace);
+  const toObj = list.find((p) => p.id === input.toPlace);
+
+  return getLiveRouteEstimate({
+    fromPlace: input.fromPlace,
+    toPlace: input.toPlace,
+    fromObj,
+    toObj,
+    departAtIso,
+  });
 }

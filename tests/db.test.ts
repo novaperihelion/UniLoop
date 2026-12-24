@@ -242,6 +242,27 @@ describe("time changes, confirmations and the scheduled job", () => {
     await t.admin("select run_ride_jobs()");
     expect((await ride(rideId)).status).toBe("COMPLETED");
   });
+
+  it("owner can update estimated fare and co-riders get notified", async () => {
+    const owner = await t.makeUser("Fare Owner");
+    const rider = await t.makeUser("Fare Rider");
+    const rideId = await t.makeRide(owner.id, 5400, 4, 900);
+    await t.as(rider.id, "select join_ride($1)", [rideId]);
+
+    await expect(t.as(rider.id, "select update_ride_fare($1, 1200)", [rideId])).rejects.toThrow(/Only the ride owner/);
+    await t.as(owner.id, "select update_ride_fare($1, 1200)", [rideId]);
+
+    const [feed] = await t.as<{ est_fare: number; share_now: number }>(
+      rider.id,
+      "select est_fare, share_now from ride_feed where id = $1",
+      [rideId],
+    );
+    expect(feed.est_fare).toBe(1200);
+    expect(feed.share_now).toBe(600);
+
+    const alerts = await t.admin("select kind from notifications where user_id = $1 and ride_id = $2", [rider.id, rideId]);
+    expect(alerts.map((a) => a.kind)).toContain("FARE_UPDATED");
+  });
 });
 
 describe("reports", () => {

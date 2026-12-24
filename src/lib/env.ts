@@ -17,3 +17,11 @@ export function allowedEmailDomain() {
 export function demoPassword() {
   return process.env.DEMO_PASSWORD ?? "";
 }
+
+/**
+ * Server only: Google Maps Platform API key (Routes API).
+ * Kept server-side so it is never exposed to browsers and avoids CORS blocks.
+ */
+export function googleMapsApiKey() {
+  return (process.env.GOOGLE_MAPS_API_KEY ?? "").trim();
+}

@@ -27,7 +27,7 @@ export type TestDb = Awaited<ReturnType<typeof createTestDb>>;
 export async function createTestDb() {
   const db = new PGlite();
   await db.exec(SUPABASE_STUB);
-  for (const file of ["0001_core.sql", "0002_demo.sql"]) {
+  for (const file of ["0001_core.sql", "0002_demo.sql", "0004_fare_update.sql"]) {
     await db.exec(readFileSync(join(__dirname, "..", "supabase", "migrations", file), "utf8"));
   }
 

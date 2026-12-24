@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emailAllowed, normalisePhone, shareFor } from "@/lib/fare";
+import { buildExternalRideLinks, calculateSmartFare, formatDurationMin } from "@/lib/routes";
 import { formatDay, formatTime, istDate, istInputToISO, relativeFromNow } from "@/lib/time";
 
 describe("time helpers (IST)", () => {
@@ -50,5 +51,42 @@ describe("fare and validation helpers", () => {
     expect(emailAllowed("a@fake-iith.ac.in", "iith.ac.in")).toBe(false);
     expect(emailAllowed("a@iith.ac.in.evil.com", "iith.ac.in")).toBe(false);
     expect(emailAllowed("not-an-email", "iith.ac.in")).toBe(false);
+  });
+});
+
+describe("route smart fare and external deep links", () => {
+  it("calculates smart cab fare rounded to ₹50 with airport fee", () => {
+    const res = calculateSmartFare({ distanceKm: 60, durationMin: 70, isAirport: true });
+    // 100 + 60*16 (960) + 70*1.5 (105) + 120 = 1285 -> rounds to 1300
+    expect(res.totalFare).toBe(1300);
+    expect(res.breakdown).toContain("airport/toll");
+  });
+
+  it("formats route duration minutes cleanly", () => {
+    expect(formatDurationMin(42)).toBe("42 min");
+    expect(formatDurationMin(60)).toBe("1h");
+    expect(formatDurationMin(75)).toBe("1h 15m");
+  });
+
+  it("builds Uber, Rapido, and Google Maps deep links with coordinates when available", () => {
+    const links = buildExternalRideLinks({
+      fromPlace: "campus",
+      toPlace: "hyd-airport",
+      estimate: {
+        distanceKm: 64.2,
+        durationMin: 74,
+        staticDurationMin: 68,
+        suggestedFare: 1350,
+        fareBreakdown: "",
+        startLocation: { latitude: 17.59, longitude: 78.12 },
+        endLocation: { latitude: 17.24, longitude: 78.43 },
+        source: "google_maps",
+      },
+    });
+    expect(links.googleMapsUrl).toContain("google.com/maps/dir/");
+    expect(links.googleMapsUrl).toContain("17.59%2C78.12");
+    expect(links.uberUrl).toContain("m.uber.com/ul/");
+    expect(links.uberUrl).toContain("17.24");
+    expect(links.rapidoUrl).toContain("rapido.bike");
   });
 });

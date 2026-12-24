@@ -27,6 +27,8 @@ const migrations = [
   "0001_core.sql",
   "0002_demo.sql",
   "0003_supabase_cron_realtime.sql",
+  "0004_fare_update.sql",
+  "0005_supabase_rides_realtime.sql",
 ];
 
 try {

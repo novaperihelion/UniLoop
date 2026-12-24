@@ -1,11 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { CreateRideSheet } from "@/components/create-ride-sheet";
 import { ReportMemberSheet } from "@/components/report-member-sheet";
 import { RideCard } from "@/components/ride-card";
 import { RideDetailSheet } from "@/components/ride-detail-sheet";
+import { routeKey, type RouteEstimate } from "@/lib/routes";
+import { getSupabase } from "@/lib/supabase/client";
 import { istDate, istInputToISO } from "@/lib/time";
 import type { Place, Ride, RideMember } from "@/lib/types";
 
@@ -13,6 +16,7 @@ interface RidesFeedClientProps {
   rides: Ride[];
   places: Place[];
   currentUserId: string;
+  routeEstimates: Record<string, RouteEstimate>;
   initialSelectedRideId?: string;
 }
 
@@ -20,12 +24,36 @@ export function RidesFeedClient({
   rides,
   places,
   currentUserId,
+  routeEstimates,
   initialSelectedRideId,
 }: RidesFeedClientProps) {
+  const router = useRouter();
   const placesById = useMemo(
     () => Object.fromEntries(places.map((p) => [p.id, p])),
     [places],
   );
+
+  // Live sync: reflect newly created rides, seat changes, and fare updates automatically.
+  useEffect(() => {
+    const supabase = getSupabase();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const channel = supabase
+      .channel("rides-feed-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "rides" },
+        () => {
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(() => router.refresh(), 300);
+        },
+      )
+      .subscribe();
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
+  }, [router]);
 
   // Search filters
   const [fromFilter, setFromFilter] = useState<string>("");
@@ -243,6 +271,7 @@ export function RidesFeedClient({
               key={ride.id}
               ride={ride}
               placesById={placesById}
+              routeEstimate={routeEstimates[routeKey(ride.from_place, ride.to_place)]}
               index={idx}
               onSelect={(r) => setSelectedRideId(r.id)}
             />
@@ -266,6 +295,9 @@ export function RidesFeedClient({
         ride={selectedRide}
         currentUserId={currentUserId}
         placesById={placesById}
+        routeEstimate={
+          selectedRide ? routeEstimates[routeKey(selectedRide.from_place, selectedRide.to_place)] : undefined
+        }
         onClose={() => setSelectedRideId(null)}
         onReportMember={handleReportMember}
       />

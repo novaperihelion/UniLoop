@@ -22,6 +22,7 @@ UniLoop is a mobile-first Progressive Web App (PWA) for college students travell
 - **Styling:** [Tailwind CSS v4](https://tailwindcss.com/)
 - **Animations:** [Motion (Framer Motion)](https://motion.dev/) — 200–250ms GPU-composited transitions with automatic `prefers-reduced-motion` support
 - **Backend & Database:** [Supabase](https://supabase.com/) (PostgreSQL, Auth OTP, Row Level Security, Realtime, `pg_cron`)
+- **Routing & Live ETA:** [Google Maps Platform Routes API](https://developers.google.com/maps/documentation/routes?utm_campaign=gmp_git_agentskills_v1) (`v2:computeRoutes`, server-side only) + pre-filled Uber / Rapido / Google Maps deep links
 - **Testing:** [Vitest](https://vitest.dev/) + [PGlite](https://pglite.dev/) (real Postgres in WebAssembly for testing SQL functions, RLS, and concurrency locally)
 - **Hosting:** [Vercel](https://vercel.com/)
 
@@ -40,6 +41,11 @@ Browsers can **only `SELECT`** from tables (protected by Row Level Security). Ev
 - **Lonely creator warning:** At T-3h, if a ride still has only 1 member (`member_count = 1`), the creator receives an `ALONE_WARNING` alert.
 - **Demo world isolation:** Judge demo accounts have `app_metadata.is_demo = true` (only settable by the service role). RLS enforces `is_demo = me_is_demo()` everywhere so demo users only see sample data and real students never see demo rides.
 - **Timezones:** All timestamps are stored as `timestamptz` (UTC) in Postgres and formatted/parsed in `Asia/Kolkata` (IST).
+
+### Distance, Live ETA & Cab App Integration (Why We Built It This Way)
+- **Google Maps Routes API (`v2:computeRoutes`, server-side):** Calculates real driving distance (km) and live traffic-aware travel time (`TRAFFIC_AWARE`) between campus and each airport/railway station. UniLoop uses this to display distance & ETA right on ride cards and compute a transparent smart fare estimate (`₹100 base + ₹16/km + ₹1.5/min + airport/toll allowance`, rounded to ₹50) instead of a static guess. Calls run strictly server-side (protecting the key and avoiding browser CORS limits), deduplicate identical route requests, and never auto-retry `400`/`403`/`429` errors.
+- **Why Uber & Rapido use deep links instead of live fare APIs:** Rapido has no public developer API, and Uber restricted its Ride Requests / Price Estimates API to enterprise partners. Rather than scraping (brittle and against terms), UniLoop places pre-filled **"Check in Uber"**, **"Open Rapido"**, and **"Google Maps"** buttons inside Post Ride and Ride Details — passing the exact pickup & drop-off route so students can inspect live surge pricing or book a cab in one tap.
+- **Live fare sync back to UniLoop:** After checking Uber/Rapido or booking the cab, the ride owner can tap **Update fare** inside Ride Details (`update_ride_fare()` RPC). Postgres updates the ride, recalculates every member's per-person split, notifies co-riders, and broadcasts the change over Supabase Realtime so all open UniLoop screens stay in sync automatically.
 
 ---
 
@@ -91,6 +97,7 @@ Browsers can **only `SELECT`** from tables (protected by Row Level Security). Ev
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `ALLOWED_EMAIL_DOMAIN`
    - `DEMO_PASSWORD`
+   - `GOOGLE_MAPS_API_KEY` *(optional — enables live Google Maps Routes API distance, traffic ETA & smart fare estimation; for zero-cost prototyping you can mint a free [Maps Demo Key](https://mapsplatform.google.com/maps-demo-key?utm_campaign=gmp_git_agentskills_v1))*
 3. Deploy! In Supabase Auth → Email Templates, make sure the Magic Link / OTP email template includes `{{ .Token }}` so users receive the 6-digit one-time code.
 
 ---

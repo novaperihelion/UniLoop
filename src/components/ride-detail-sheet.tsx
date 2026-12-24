@@ -10,10 +10,13 @@ import {
   getRideMembersAction,
   joinRideAction,
   leaveRideAction,
+  updateRideFareAction,
   updateRideTimeAction,
 } from "@/app/rides/actions";
 import { BottomSheet } from "@/components/bottom-sheet";
+import { ExternalRideLinksBar } from "@/components/external-ride-links";
 import { rupees, shareFor } from "@/lib/fare";
+import { formatDurationMin, type RouteEstimate } from "@/lib/routes";
 import { formatWhen, istDate, istTime, minutesUntil, relativeFromNow } from "@/lib/time";
 import type { MyRide, Place, Ride, RideMember } from "@/lib/types";
 
@@ -21,6 +24,7 @@ interface RideDetailSheetProps {
   ride: Ride | MyRide | null;
   currentUserId: string;
   placesById: Record<string, Place>;
+  routeEstimate?: RouteEstimate;
   onClose: () => void;
   onReportMember?: (rideId: string, member: RideMember) => void;
 }
@@ -29,6 +33,7 @@ export function RideDetailSheet({
   ride,
   currentUserId,
   placesById,
+  routeEstimate,
   onClose,
   onReportMember,
 }: RideDetailSheetProps) {
@@ -46,6 +51,7 @@ export function RideDetailSheet({
       ride={ride}
       currentUserId={currentUserId}
       placesById={placesById}
+      routeEstimate={routeEstimate}
       onClose={onClose}
       onReportMember={onReportMember}
     />
@@ -56,6 +62,7 @@ function RideDetailBody({
   ride,
   currentUserId,
   placesById,
+  routeEstimate,
   onClose,
   onReportMember,
 }: Omit<RideDetailSheetProps, "ride"> & { ride: Ride | MyRide }) {
@@ -67,6 +74,9 @@ function RideDetailBody({
   const [editingTime, setEditingTime] = useState(false);
   const [newDate, setNewDate] = useState(() => istDate(ride.depart_at));
   const [newTime, setNewTime] = useState(() => istTime(ride.depart_at));
+  const [editingFare, setEditingFare] = useState(false);
+  const [newFare, setNewFare] = useState<number>(() => ride.est_fare);
+  const [fareSaved, setFareSaved] = useState(false);
   const [pending, startTransition] = useTransition();
 
   const isMember = Boolean(ride.i_am_member || justJoined);
@@ -195,6 +205,22 @@ function RideDetailBody({
     });
   }
 
+  function handleUpdateFare(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setFareSaved(false);
+    startTransition(async () => {
+      const res = await updateRideFareAction(ride.id, Number(newFare));
+      if (!res.ok) {
+        setError(res.error ?? "Could not update fare.");
+        return;
+      }
+      setEditingFare(false);
+      setFareSaved(true);
+      router.refresh();
+    });
+  }
+
   async function handleCopyLink() {
     if (!ride) return;
     const url = `${window.location.origin}/?ride=${ride.id}`;
@@ -317,7 +343,32 @@ function RideDetailBody({
               </p>
             </div>
           </div>
+
+          {routeEstimate && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3 text-[11px] text-[var(--ink-muted)]">
+              <span>
+                <strong className="text-[var(--ink)]">{routeEstimate.distanceKm.toFixed(1)} km</strong> ·{" "}
+                <strong className="text-[var(--ink)]">{formatDurationMin(routeEstimate.durationMin)}</strong> in live traffic
+              </span>
+              <span>Est. ~{rupees(routeEstimate.suggestedFare)} · Google Maps</span>
+            </div>
+          )}
         </div>
+
+        {/* Pre-filled Uber / Rapido / Google Maps deep-link buttons */}
+        <ExternalRideLinksBar
+          fromPlace={ride.from_place}
+          toPlace={ride.to_place}
+          fromObj={placesById[ride.from_place]}
+          toObj={placesById[ride.to_place]}
+          estimate={routeEstimate}
+        />
+
+        {fareSaved && (
+          <div className="rounded-2xl bg-[var(--success-soft)] px-4 py-3 text-xs font-semibold text-[var(--success)]">
+            Fare updated! Co-riders have been notified of the new split.
+          </div>
+        )}
 
         {/* Note */}
         {ride.note && (
@@ -457,6 +508,55 @@ function RideDetailBody({
           </form>
         )}
 
+        {/* Owner: Update fare inline form */}
+        {isCreator && isActive && editingFare && (
+          <form onSubmit={handleUpdateFare} className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[var(--ink)]">
+                Update estimated cab fare (₹)
+              </p>
+              {routeEstimate && (
+                <button
+                  type="button"
+                  onClick={() => setNewFare(routeEstimate.suggestedFare)}
+                  className="text-[11px] font-semibold text-[var(--accent)] hover:underline"
+                >
+                  Use Google Maps est. ({rupees(routeEstimate.suggestedFare)})
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-[var(--ink-muted)]">
+              Checked Uber or Rapido? Update the whole-cab fare so everyone&apos;s per-head split stays accurate (~{rupees(shareFor(newFare || 0, displayMembersCount))}/person now).
+            </p>
+            <input
+              type="number"
+              min={50}
+              max={10000}
+              step={10}
+              required
+              value={newFare}
+              onChange={(e) => setNewFare(Number(e.target.value))}
+              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-semibold"
+            />
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={pending}
+                className="h-10 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
+              >
+                {pending ? "Saving…" : "Save fare"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingFare(false)}
+                className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+
         {error && (
           <div role="alert" className="rounded-2xl bg-[var(--danger-soft)] px-4 py-3 text-xs font-medium text-[var(--danger)]">
             {error}
@@ -482,15 +582,28 @@ function RideDetailBody({
               </motion.button>
             ) : (
               <div className="space-y-2">
-                {isCreator && !editingTime && (
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => setEditingTime(true)}
-                    className="h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
-                  >
-                    Change departure time
-                  </button>
+                {isCreator && !editingTime && !editingFare && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => setEditingTime(true)}
+                      className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                    >
+                      Change time
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => {
+                        setNewFare(ride.est_fare);
+                        setEditingFare(true);
+                      }}
+                      className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                    >
+                      Update fare
+                    </button>
+                  </div>
                 )}
 
                 <div className="flex gap-2">
