@@ -16,6 +16,9 @@
   --warning-soft: #fef4e0;
   --danger: #c63838;
   --danger-soft: #fdecec;
+  --her: #b83d6a;
+  --her-soft: #fcebf1;
+  --her-border: #f3c4d6;
 }
 
 @theme inline {

@@ -3,6 +3,7 @@
 export type RideStatus = "OPEN" | "FULL" | "COMPLETED" | "CANCELLED";
 export type PlaceKind = "CAMPUS" | "AIRPORT" | "RAILWAY";
 export type ReportReason = "NO_SHOW" | "RUDE" | "SPAM" | "OTHER";
+export type Gender = "female" | "male" | "other" | "prefer_not_to_say";
 
 export interface Place {
   id: string;
@@ -18,6 +19,7 @@ export interface MyProfile {
   email: string;
   phone: string | null;
   role: "student" | "admin";
+  gender: Gender | null;
   is_demo: boolean;
   is_blocked: boolean;
   no_show_count: number;
@@ -42,6 +44,8 @@ export interface Ride {
   creator_no_shows: number;
   time_version: number;
   created_at: string;
+  women_only: boolean;
+  all_members_female: boolean;
   i_am_member: boolean;
 }
 

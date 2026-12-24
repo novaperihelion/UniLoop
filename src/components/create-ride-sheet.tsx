@@ -15,6 +15,8 @@ interface CreateRideSheetProps {
   open: boolean;
   onClose: () => void;
   places: Place[];
+  canUseHer?: boolean;
+  defaultWomenOnly?: boolean;
   defaultFrom?: string;
   defaultTo?: string;
   defaultDate?: string;
@@ -26,6 +28,8 @@ export function CreateRideSheet({
   open,
   onClose,
   places,
+  canUseHer = false,
+  defaultWomenOnly = false,
   defaultFrom,
   defaultTo,
   defaultDate,
@@ -40,6 +44,7 @@ export function CreateRideSheet({
   const [date, setDate] = useState(defaultDate || initialSlot.date);
   const [time, setTime] = useState(defaultTime || initialSlot.time);
   const [seats, setSeats] = useState(4);
+  const [womenOnly, setWomenOnly] = useState(Boolean(canUseHer && defaultWomenOnly));
   const [fare, setFare] = useState(() => {
     const f = places.find((p) => p.id === (defaultFrom || "campus"));
     const t = places.find((p) => p.id === (defaultTo || "hyd-airport"));
@@ -115,6 +120,7 @@ export function CreateRideSheet({
         seats,
         fare: Number(fare),
         note,
+        womenOnly: canUseHer ? womenOnly : false,
       });
       if (!res.ok) {
         setError(res.error ?? "Could not create ride.");
@@ -299,6 +305,37 @@ export function CreateRideSheet({
           estimate={routeEstimate}
           label="Verify live price before posting"
         />
+
+        {/* HER Mode (women-only) switch — shown only to female students */}
+        {canUseHer && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={womenOnly}
+            onClick={() => setWomenOnly((v) => !v)}
+            className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition ${
+              womenOnly
+                ? "border-[var(--her)] bg-[var(--her-soft)]"
+                : "border-[var(--border)] bg-[var(--bg)]"
+            }`}
+          >
+            <div>
+              <p className={`text-sm font-bold ${womenOnly ? "text-[var(--her)]" : "text-[var(--ink)]"}`}>
+                HER Mode (Women-only ride)
+              </p>
+              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+                Only female students can see and join this ride.
+              </p>
+            </div>
+            <span
+              className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition ${
+                womenOnly ? "justify-end bg-[var(--her)]" : "justify-start bg-[var(--border)]"
+              }`}
+            >
+              <span className="h-5 w-5 rounded-full bg-white shadow-xs" />
+            </span>
+          </button>
+        )}
 
         {/* Note */}
         <div>

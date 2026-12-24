@@ -16,6 +16,7 @@ interface RidesFeedClientProps {
   rides: Ride[];
   places: Place[];
   currentUserId: string;
+  isFemale: boolean;
   routeEstimates: Record<string, RouteEstimate>;
   initialSelectedRideId?: string;
 }
@@ -24,6 +25,7 @@ export function RidesFeedClient({
   rides,
   places,
   currentUserId,
+  isFemale,
   routeEstimates,
   initialSelectedRideId,
 }: RidesFeedClientProps) {
@@ -61,6 +63,7 @@ export function RidesFeedClient({
   const [dateFilter, setDateFilter] = useState<string>("");
   const [timeFilter, setTimeFilter] = useState<string>("");
   const [onlyOpen, setOnlyOpen] = useState<boolean>(false);
+  const [herMode, setHerMode] = useState<boolean>(false);
 
   // Modals
   const [selectedRideId, setSelectedRideId] = useState<string | null>(initialSelectedRideId ?? null);
@@ -83,6 +86,7 @@ export function RidesFeedClient({
     }
 
     return rides.filter((r) => {
+      if (herMode && !(r.women_only && r.all_members_female)) return false;
       if (fromFilter && r.from_place !== fromFilter) return false;
       if (toFilter && r.to_place !== toFilter) return false;
       if (onlyOpen && (r.status !== "OPEN" || r.seats_left <= 0)) return false;
@@ -97,9 +101,9 @@ export function RidesFeedClient({
 
       return true;
     });
-  }, [rides, fromFilter, toFilter, dateFilter, timeFilter, onlyOpen]);
+  }, [rides, herMode, fromFilter, toFilter, dateFilter, timeFilter, onlyOpen]);
 
-  const hasFilters = Boolean(fromFilter || toFilter || dateFilter || timeFilter || onlyOpen);
+  const hasFilters = Boolean(fromFilter || toFilter || dateFilter || timeFilter || onlyOpen || herMode);
 
   function clearFilters() {
     setFromFilter("");
@@ -107,6 +111,7 @@ export function RidesFeedClient({
     setDateFilter("");
     setTimeFilter("");
     setOnlyOpen(false);
+    setHerMode(false);
   }
 
   function swapRoute() {
@@ -129,16 +134,59 @@ export function RidesFeedClient({
           </p>
         </div>
 
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.96 }}
-          onClick={() => setCreateOpen(true)}
-          className="inline-flex h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--accent-hover)]"
-        >
-          <span className="text-base leading-none">+</span>
-          <span>Post ride</span>
-        </motion.button>
+        <div className="flex items-center gap-2">
+          {isFemale && (
+            <motion.button
+              type="button"
+              role="switch"
+              aria-checked={herMode}
+              whileTap={{ scale: 0.96 }}
+              onClick={() => setHerMode((v) => !v)}
+              className={`inline-flex h-11 items-center gap-2 rounded-full border px-4 text-xs font-bold tracking-wide transition ${
+                herMode
+                  ? "border-[var(--her)] bg-[var(--her)] text-white shadow-sm"
+                  : "border-[var(--her-border)] bg-[var(--her-soft)] text-[var(--her)] hover:border-[var(--her)]"
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${herMode ? "bg-white" : "bg-[var(--her)]"}`}
+              />
+              <span>HER Mode</span>
+            </motion.button>
+          )}
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--accent-hover)]"
+          >
+            <span className="text-base leading-none">+</span>
+            <span>{herMode ? "Post HER ride" : "Post ride"}</span>
+          </motion.button>
+        </div>
       </div>
+
+      {/* Active HER Mode safety strip */}
+      {herMode && (
+        <motion.div
+          initial={{ opacity: 0, y: -4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--her-border)] bg-[var(--her-soft)] px-4 py-3 text-xs font-semibold text-[var(--her)]"
+        >
+          <span>
+            HER Mode active — showing verified women-only rides with female co-riders only.
+          </span>
+          <button
+            type="button"
+            onClick={() => setHerMode(false)}
+            className="underline"
+          >
+            Show all rides
+          </button>
+        </motion.div>
+      )}
 
       {/* Search & Filter card */}
       <section
@@ -281,9 +329,12 @@ export function RidesFeedClient({
 
       {/* Sheets */}
       <CreateRideSheet
+        key={`create-${herMode ? "her" : "all"}-${createOpen ? "open" : "closed"}`}
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         places={places}
+        canUseHer={isFemale}
+        defaultWomenOnly={herMode}
         defaultFrom={fromFilter || undefined}
         defaultTo={toFilter || undefined}
         defaultDate={dateFilter || undefined}

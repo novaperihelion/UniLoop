@@ -40,9 +40,11 @@ export function RideCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24, delay: Math.min(index * 0.04, 0.24), ease: [0.22, 1, 0.36, 1] }}
       whileTap={{ scale: 0.98 }}
-      className={`card-shadow group mb-3.5 block w-full break-inside-avoid rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-4 text-left transition hover:border-[var(--accent)]/50 ${
-        isInactive ? "opacity-75" : ""
-      }`}
+      className={`card-shadow group mb-3.5 block w-full break-inside-avoid rounded-[24px] border bg-[var(--surface)] p-4 text-left transition ${
+        ride.women_only
+          ? "border-[var(--her-border)] hover:border-[var(--her)]"
+          : "border-[var(--border)] hover:border-[var(--accent)]/50"
+      } ${isInactive ? "opacity-75" : ""}`}
     >
       {/* Top row: status / seat pill */}
       <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -76,11 +78,18 @@ export function RideCard({
           </span>
         )}
 
-        {ride.i_am_member && (
-          <span className="rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--success)]">
-            Joined
-          </span>
-        )}
+        <div className="flex items-center gap-1">
+          {ride.women_only && (
+            <span className="rounded-full bg-[var(--her-soft)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[var(--her)]">
+              HER
+            </span>
+          )}
+          {ride.i_am_member && (
+            <span className="rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--success)]">
+              Joined
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Route */}

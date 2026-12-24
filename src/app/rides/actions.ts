@@ -20,6 +20,7 @@ export async function createRideAction(input: {
   seats: number;
   fare: number;
   note: string;
+  womenOnly?: boolean;
 }): Promise<ActionResult<Ride>> {
   let departAt: string;
   try {
@@ -36,6 +37,7 @@ export async function createRideAction(input: {
     p_seats: input.seats,
     p_fare: input.fare,
     p_note: input.note.trim() || null,
+    p_women_only: Boolean(input.womenOnly),
   });
 
   if (error) return { ok: false, error: error.message };

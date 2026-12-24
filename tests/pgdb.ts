@@ -27,7 +27,7 @@ export type TestDb = Awaited<ReturnType<typeof createTestDb>>;
 export async function createTestDb() {
   const db = new PGlite();
   await db.exec(SUPABASE_STUB);
-  for (const file of ["0001_core.sql", "0002_demo.sql", "0004_fare_update.sql"]) {
+  for (const file of ["0001_core.sql", "0002_demo.sql", "0004_fare_update.sql", "0006_her_mode.sql"]) {
     await db.exec(readFileSync(join(__dirname, "..", "supabase", "migrations", file), "utf8"));
   }
 
@@ -46,14 +46,17 @@ export async function createTestDb() {
   }
 
   /** Create a user with a finished profile. */
-  async function makeUser(name: string, opts: { demo?: boolean; admin?: boolean; email?: string } = {}) {
+  async function makeUser(
+    name: string,
+    opts: { demo?: boolean; admin?: boolean; email?: string; gender?: string } = {},
+  ) {
     const email = opts.email ?? `${name.toLowerCase().replace(/\s+/g, ".")}.${Math.random().toString(36).slice(2, 7)}@college.edu`;
     const [{ id }] = await admin<{ id: string }>(
       "insert into auth.users (email, raw_app_meta_data) values ($1, $2) returning id",
       [email, JSON.stringify({ is_demo: !!opts.demo })],
     );
     const phone = "9" + String(Math.floor(Math.random() * 1e9)).padStart(9, "0");
-    await as(id, "select save_profile($1, $2)", [name, phone]);
+    await as(id, "select save_profile($1, $2, $3)", [name, phone, opts.gender ?? "prefer_not_to_say"]);
     if (opts.admin) await admin("update profiles set role = 'admin' where id = $1", [id]);
     return { id, email, phone, name };
   }

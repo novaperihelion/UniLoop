@@ -286,6 +286,52 @@ describe("reports", () => {
   });
 });
 
+describe("HER mode (women-only rides)", () => {
+  it("only female students can create, view, and join HER rides", async () => {
+    const female1 = await t.makeUser("Diya", { gender: "female" });
+    const female2 = await t.makeUser("Neha", { gender: "female" });
+    const male = await t.makeUser("Vikram", { gender: "male" });
+
+    // Male cannot create a HER ride
+    await expect(
+      t.as(
+        male.id,
+        "select * from create_ride('campus', 'hyd-airport', now() + interval '6 hours', 4, 1100, null, true)",
+      ),
+    ).rejects.toThrow(/Only female students/);
+
+    // Female creates a HER ride
+    const [herRide] = await t.as<{ id: string }>(
+      female1.id,
+      "select * from create_ride('campus', 'hyd-airport', now() + interval '6 hours', 4, 1100, 'HER cab', true)",
+    );
+
+    // RLS hides HER rides from male users
+    const maleSees = await t.as<{ id: string }>(male.id, "select id from ride_feed where id = $1", [herRide.id]);
+    expect(maleSees).toHaveLength(0);
+
+    // Male cannot join even if given the ride UUID directly
+    await expect(t.as(male.id, "select join_ride($1)", [herRide.id])).rejects.toThrow(/women-only/);
+
+    // Another female sees it with women_only = true & all_members_female = true and can join
+    const [feedRow] = await t.as<{ women_only: boolean; all_members_female: boolean }>(
+      female2.id,
+      "select women_only, all_members_female from ride_feed where id = $1",
+      [herRide.id],
+    );
+    expect(feedRow.women_only).toBe(true);
+    expect(feedRow.all_members_female).toBe(true);
+
+    await t.as(female2.id, "select join_ride($1)", [herRide.id]);
+    expect((await ride(herRide.id)).member_count).toBe(2);
+
+    // A user in an active HER ride cannot switch gender away from female
+    await expect(
+      t.as(female2.id, "select save_profile('Neha', '9876543210', 'male')"),
+    ).rejects.toThrow(/Leave your active HER/);
+  });
+});
+
 describe("demo seed", () => {
   it("reseed_demo_data builds a demo world", async () => {
     for (const name of ["asha", "rohan", "priya", "kabir", "meera", "arjun", "admin"]) {

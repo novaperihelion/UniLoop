@@ -40,6 +40,7 @@ Browsers can **only `SELECT`** from tables (protected by Row Level Security). Ev
 - **Time change re-acceptance:** Changing `depart_at` increments `time_version`, clears confirmations, and notifies members so they must explicitly accept the new time or leave.
 - **Lonely creator warning:** At T-3h, if a ride still has only 1 member (`member_count = 1`), the creator receives an `ALONE_WARNING` alert.
 - **Demo world isolation:** Judge demo accounts have `app_metadata.is_demo = true` (only settable by the service role). RLS enforces `is_demo = me_is_demo()` everywhere so demo users only see sample data and real students never see demo rides.
+- **HER Mode (Women-only safety mode):** Female students can toggle **HER Mode** on Search to view only verified women-only rides where every member is female, and post women-only rides. Enforced at the database level via Row Level Security (non-female accounts cannot even view HER rides), `create_ride()` / `join_ride()` gender checks, and a guard preventing gender switching while inside an active HER ride.
 - **Timezones:** All timestamps are stored as `timestamptz` (UTC) in Postgres and formatted/parsed in `Asia/Kolkata` (IST).
 
 ### Distance, Live ETA & Cab App Integration (Why We Built It This Way)

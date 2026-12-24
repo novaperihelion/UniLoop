@@ -5,11 +5,19 @@ import { useState, useTransition } from "react";
 import { motion } from "motion/react";
 import { signOutAction } from "@/app/login/actions";
 import { saveProfileAction } from "@/app/profile/actions";
-import type { MyProfile } from "@/lib/types";
+import type { Gender, MyProfile } from "@/lib/types";
+
+const GENDER_OPTIONS: { value: Gender; label: string }[] = [
+  { value: "female", label: "Female" },
+  { value: "male", label: "Male" },
+  { value: "other", label: "Other" },
+  { value: "prefer_not_to_say", label: "Prefer not to say" },
+];
 
 export function ProfileClient({ profile }: { profile: MyProfile }) {
   const [name, setName] = useState(profile.full_name ?? "");
   const [phone, setPhone] = useState(profile.phone ?? "");
+  const [gender, setGender] = useState<Gender>(profile.gender ?? "prefer_not_to_say");
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -19,7 +27,7 @@ export function ProfileClient({ profile }: { profile: MyProfile }) {
     setSaved(false);
     setError(null);
     startTransition(async () => {
-      const res = await saveProfileAction(name, phone);
+      const res = await saveProfileAction(name, phone, gender);
       if (!res.ok) {
         setError(res.error ?? "Could not update profile.");
         return;
@@ -102,6 +110,34 @@ export function ProfileClient({ profile }: { profile: MyProfile }) {
                 className="h-12 w-full bg-transparent px-3 text-base outline-none"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold">Gender</label>
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              {GENDER_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    setGender(opt.value);
+                    setSaved(false);
+                  }}
+                  className={`h-11 rounded-2xl border px-3 text-xs font-semibold transition ${
+                    gender === opt.value
+                      ? opt.value === "female"
+                        ? "border-[var(--her)] bg-[var(--her-soft)] text-[var(--her)]"
+                        : "border-[var(--ink)] bg-[var(--ink)] text-white"
+                      : "border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--accent)]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-xs text-[var(--ink-muted)]">
+              Female accounts get access to <strong>HER Mode</strong> (women-only rides).
+            </p>
           </div>
 
           {error && (

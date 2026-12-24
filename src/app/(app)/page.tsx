@@ -32,6 +32,7 @@ export default async function SearchPage({
       rides={rides}
       places={places}
       currentUserId={profile.id}
+      isFemale={profile.gender === "female"}
       routeEstimates={routeEstimates}
       initialSelectedRideId={params.ride}
     />

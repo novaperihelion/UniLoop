@@ -4,11 +4,28 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { saveProfileAction } from "@/app/profile/actions";
+import type { Gender } from "@/lib/types";
 
-export function OnboardingForm({ initialName, initialPhone }: { initialName: string; initialPhone: string }) {
+const GENDER_OPTIONS: { value: Gender; label: string }[] = [
+  { value: "female", label: "Female" },
+  { value: "male", label: "Male" },
+  { value: "other", label: "Other" },
+  { value: "prefer_not_to_say", label: "Prefer not to say" },
+];
+
+export function OnboardingForm({
+  initialName,
+  initialPhone,
+  initialGender,
+}: {
+  initialName: string;
+  initialPhone: string;
+  initialGender: Gender | null;
+}) {
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [phone, setPhone] = useState(initialPhone);
+  const [gender, setGender] = useState<Gender>(initialGender ?? "prefer_not_to_say");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -16,7 +33,7 @@ export function OnboardingForm({ initialName, initialPhone }: { initialName: str
     e.preventDefault();
     setError(null);
     startTransition(async () => {
-      const res = await saveProfileAction(name, phone);
+      const res = await saveProfileAction(name, phone, gender);
       if (!res.ok) {
         setError(res.error ?? "Could not save profile.");
         return;
@@ -64,6 +81,31 @@ export function OnboardingForm({ initialName, initialPhone }: { initialName: str
         </div>
         <p className="mt-1.5 text-xs text-[var(--ink-muted)]">
           Private by default: only visible to students who are in the same ride with you.
+        </p>
+      </div>
+
+      <div>
+        <label className="block text-sm font-semibold">Gender</label>
+        <div className="mt-1.5 grid grid-cols-2 gap-2">
+          {GENDER_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setGender(opt.value)}
+              className={`h-11 rounded-2xl border px-3 text-xs font-semibold transition ${
+                gender === opt.value
+                  ? opt.value === "female"
+                    ? "border-[var(--her)] bg-[var(--her-soft)] text-[var(--her)]"
+                    : "border-[var(--ink)] bg-[var(--ink)] text-white"
+                  : "border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--accent)]"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1.5 text-xs text-[var(--ink-muted)]">
+          Used only to enable <strong>HER</strong> (women-only) mode. Never shown publicly on ride cards.
         </p>
       </div>
 

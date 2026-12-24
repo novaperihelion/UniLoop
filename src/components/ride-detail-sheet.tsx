@@ -241,6 +241,18 @@ function RideDetailBody({
       subtitle={`${formatWhen(ride.depart_at)} (${relativeFromNow(ride.depart_at)})`}
     >
       <div className="space-y-5">
+        {/* HER Mode (Women-only) badge */}
+        {ride.women_only && (
+          <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--her-border)] bg-[var(--her-soft)] px-4 py-3 text-[var(--her)]">
+            <span className="rounded-full bg-[var(--her)] px-2 py-0.5 text-[10px] font-bold tracking-wider text-white">
+              HER
+            </span>
+            <p className="text-xs font-semibold">
+              Women-only ride — only female students can view and join this cab pool.
+            </p>
+          </div>
+        )}
+
         {/* Join success banner with spring animation */}
         <AnimatePresence>
           {justJoined && (

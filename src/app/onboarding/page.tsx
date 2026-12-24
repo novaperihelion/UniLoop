@@ -21,6 +21,7 @@ export default async function OnboardingPage() {
           <OnboardingForm
             initialName={profile.full_name ?? ""}
             initialPhone={profile.phone ?? ""}
+            initialGender={profile.gender}
           />
         </div>
       </div>
