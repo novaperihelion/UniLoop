@@ -8,7 +8,7 @@ import { CreateRideSheet } from "@/components/create-ride-sheet";
 import { ReportMemberSheet } from "@/components/report-member-sheet";
 import { RideCard } from "@/components/ride-card";
 import { RideDetailSheet } from "@/components/ride-detail-sheet";
-import { computeDemandClusters, findEnRouteMatches } from "@/lib/corridor";
+import { findEnRouteMatches } from "@/lib/corridor";
 import { matchesPlace } from "@/lib/places-match";
 import { routeKey, type RouteEstimate } from "@/lib/routes";
 import { getSupabase } from "@/lib/supabase/client";
@@ -164,14 +164,6 @@ export function RidesFeedClient({
   const hasFilters = Boolean(
     fromFilter || toFilter || queryFilter.trim() || dateFilter || timeFilter || onlyOpen || herMode,
   );
-
-  // Demand cluster pills ("Busy departure slots") from open upcoming rides
-  const demandClusters = useMemo(() => {
-    const visiblePool = herMode
-      ? rides.filter((r) => r.women_only && r.all_members_female)
-      : rides;
-    return computeDemandClusters(visiblePool);
-  }, [rides, herMode]);
 
   // Visakhapatnam corridor en-route matches (cabs heading farther past user's desired stop)
   const enRouteMatches = useMemo(() => {
@@ -457,7 +449,7 @@ export function RidesFeedClient({
           </div>
         </div>
 
-        {/* Row 3: Single horizontal quick-pill bar (HER Mode, Open Seats, Busy Slots) */}
+        {/* Row 3: Quick-pill bar (HER Mode, Open Seats, active time chip, Watch, Clear) */}
         <div className="no-scrollbar mt-3 flex items-center gap-2 overflow-x-auto pb-0.5">
           {isFemale && (
             <button
@@ -502,22 +494,6 @@ export function RidesFeedClient({
               <span aria-hidden="true">✕</span>
             </button>
           )}
-
-          {/* Busy departure slot shortcuts */}
-          {!timeFilter &&
-            demandClusters.slice(0, 3).map((c) => (
-              <button
-                key={c.key}
-                type="button"
-                onClick={() => {
-                  setDateFilter(c.date);
-                  setTimeFilter(c.time);
-                }}
-                className="inline-flex h-9 shrink-0 items-center rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-medium text-[var(--ink)] transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
-              >
-                {c.label} · {c.rideCount}
-              </button>
-            ))}
 
           {fromFilter && toFilter && (
             <button

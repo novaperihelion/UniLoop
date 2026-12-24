@@ -23,11 +23,11 @@ const ROUTES_FIELD_MASK =
 
 const PLACES_AUTOCOMPLETE_ENDPOINT = "https://places.googleapis.com/v1/places:autocomplete";
 const PLACES_FIELD_MASK =
-  "suggestions.placePrediction.placeId,suggestions.placePrediction.text.text,suggestions.placePrediction.structuredFormat";
+  "suggestions.placePrediction.placeId,suggestions.placePrediction.text.text,suggestions.placePrediction.structuredFormat,suggestions.placePrediction.distanceMeters";
 
-// Visakhapatnam metropolitan search-bias center (viewport bias only, not a place coordinate)
-const VIZAG_BIAS_CENTER = { latitude: 17.75, longitude: 83.31 };
-const VIZAG_BIAS_RADIUS_METERS = 50000.0;
+// Visakhapatnam metropolitan search-restriction circle (viewport area only, not a place coordinate)
+const VIZAG_AREA_CENTER = { latitude: 17.75, longitude: 83.31 };
+const VIZAG_AREA_RADIUS_METERS = 50000.0;
 
 const CACHE_TTL_MS = 5 * 60_000; // 5 minutes transient in-memory deduplication (never persisted to DB)
 const AUTOCOMPLETE_TTL_MS = 2 * 60_000;
@@ -46,6 +46,8 @@ export interface PlacePrediction {
   mainText: string;
   secondaryText: string;
   fullText: string;
+  /** Straight-line distance in meters when returned by Google Places API (> 0). */
+  distanceMeters?: number;
   /** Value saved when the user taps this suggestion (<= 120 chars). */
   value: string;
 }
@@ -81,6 +83,7 @@ function compactPlaceValue(mainText: string, secondaryText: string): string {
   const main = mainText.trim();
   const sec = secondaryText
     .replace(/,?\s*Andhra Pradesh,?\s*India$/i, "")
+    .replace(/,?\s*Andhra Pradesh$/i, "")
     .replace(/,?\s*India$/i, "")
     .trim();
   const combined = sec && !main.toLowerCase().includes(sec.toLowerCase()) ? `${main}, ${sec}` : main;
@@ -123,10 +126,11 @@ export async function suggestPlaces(input: {
           includedRegionCodes: ["in"],
           regionCode: "in",
           languageCode: "en",
-          locationBias: {
+          origin: VIZAG_AREA_CENTER,
+          locationRestriction: {
             circle: {
-              center: VIZAG_BIAS_CENTER,
-              radius: VIZAG_BIAS_RADIUS_METERS,
+              center: VIZAG_AREA_CENTER,
+              radius: VIZAG_AREA_RADIUS_METERS,
             },
           },
         };
@@ -170,6 +174,7 @@ export async function suggestPlaces(input: {
           suggestions?: Array<{
             placePrediction?: {
               placeId?: string;
+              distanceMeters?: number;
               text?: { text?: string };
               structuredFormat?: {
                 mainText?: { text?: string };
@@ -187,12 +192,17 @@ export async function suggestPlaces(input: {
           const secondaryText = p.structuredFormat?.secondaryText?.text ?? "";
           const fullText = p.text?.text ?? [mainText, secondaryText].filter(Boolean).join(", ");
           if (!mainText) continue;
+          const dist =
+            typeof p.distanceMeters === "number" && p.distanceMeters > 0
+              ? p.distanceMeters
+              : undefined;
           predictions.push({
             id: p.placeId,
             placeId: p.placeId,
             mainText,
             secondaryText,
             fullText,
+            distanceMeters: dist,
             value: compactPlaceValue(mainText, secondaryText),
           });
         }
@@ -206,11 +216,12 @@ export async function suggestPlaces(input: {
         return { ok: true, provider: "google_maps", predictions };
       }
 
-      // Separate zero-key fallback (OpenStreetMap Photon, only when no Google Maps key is set)
+      // Separate zero-key fallback (OpenStreetMap Photon, restricted to Visakhapatnam bbox)
       const url = new URL("https://photon.komoot.io/api/");
       url.searchParams.set("q", q);
-      url.searchParams.set("lat", String(VIZAG_BIAS_CENTER.latitude));
-      url.searchParams.set("lon", String(VIZAG_BIAS_CENTER.longitude));
+      url.searchParams.set("lat", String(VIZAG_AREA_CENTER.latitude));
+      url.searchParams.set("lon", String(VIZAG_AREA_CENTER.longitude));
+      url.searchParams.set("bbox", "82.8,17.4,83.8,18.2");
       url.searchParams.set("limit", "6");
       url.searchParams.set("lang", "en");
 
