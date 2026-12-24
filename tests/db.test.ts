@@ -329,6 +329,38 @@ describe("HER mode (women-only rides)", () => {
     await expect(
       t.as(female2.id, "select save_profile('Neha', '9876543210', 'male')"),
     ).rejects.toThrow(/Leave your active HER/);
+
+    // A male student cannot self-switch gender to female after onboarding
+    await expect(
+      t.as(male.id, "select save_profile('Vikram', '9876543211', 'female')"),
+    ).rejects.toThrow(/locked after onboarding/);
+  });
+
+  it("supports HER_MISUSE reporting and immediate admin blocking", async () => {
+    const admin = await t.makeUser("HER Admin", { admin: true, gender: "prefer_not_to_say" });
+    const f1 = await t.makeUser("Kavya", { gender: "female" });
+    const f2 = await t.makeUser("Misuser", { gender: "female" });
+
+    const [herRide] = await t.as<{ id: string }>(
+      f1.id,
+      "select * from create_ride('campus', 'secunderabad', now() + interval '8 hours', 4, 700, null, true)",
+    );
+    await t.as(f2.id, "select join_ride($1)", [herRide.id]);
+
+    // Report for HER_MISUSE (allowed immediately, does not require waiting for departure)
+    await t.as(f1.id, "select report_user($1, $2, 'HER_MISUSE', 'Fake gender profile')", [herRide.id, f2.id]);
+
+    const reports = await t.as<{ id: number; reason: string; reported_id: string }>(
+      admin.id,
+      "select * from admin_list_reports()",
+    );
+    const rep = reports.find((r) => r.reported_id === f2.id && r.reason === "HER_MISUSE")!;
+    expect(rep).toBeDefined();
+
+    // Admin upholds & blocks: offender is immediately removed from the HER ride
+    await t.as(admin.id, "select admin_resolve_report($1, true, 'Blocked for HER misuse')", [rep.id]);
+    await t.as(admin.id, "select admin_set_blocked($1, true)", [f2.id]);
+    expect((await ride(herRide.id)).member_count).toBe(1);
   });
 });
 

@@ -22,7 +22,7 @@ export async function getCurrentProfile(): Promise<MyProfile | null> {
 export async function requireProfile(): Promise<MyProfile> {
   const profile = await getCurrentProfile();
   if (!profile) redirect("/login");
-  if (!profile.full_name || !profile.phone) redirect("/onboarding");
+  if (!profile.full_name || !profile.phone || !profile.gender) redirect("/onboarding");
   return profile;
 }
 

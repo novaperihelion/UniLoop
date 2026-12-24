@@ -5,7 +5,7 @@ import { OnboardingForm } from "./onboarding-form";
 export default async function OnboardingPage() {
   const profile = await getCurrentProfile();
   if (!profile) redirect("/login");
-  if (profile.full_name && profile.phone) redirect("/");
+  if (profile.full_name && profile.phone && profile.gender) redirect("/");
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 py-10">

@@ -88,6 +88,25 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
     });
   }
 
+  function upholdAndBlock(reportId: number, userId: string) {
+    setError(null);
+    setFeedback(null);
+    startTransition(async () => {
+      const r1 = await adminResolveReportAction(reportId, true, "Blocked for HER Mode misuse");
+      if (!r1.ok) {
+        setError(r1.error ?? "Could not resolve report.");
+        return;
+      }
+      const r2 = await adminSetBlockedAction(userId, true);
+      if (!r2.ok) {
+        setError(r2.error ?? "Report upheld, but could not block user.");
+        return;
+      }
+      setFeedback("Report upheld and user blocked immediately (removed from all upcoming rides).");
+      router.refresh();
+    });
+  }
+
   function removeRide(rideId: string) {
     const reason = window.prompt("Reason for removing this ride? (Shown to ride members)", "Duplicate or spam listing");
     if (reason === null) return;
@@ -197,8 +216,14 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
                       >
                         {r.status}
                       </span>
-                      <span className="rounded-full bg-[var(--surface-muted)] px-2.5 py-0.5 text-[11px] font-semibold">
-                        {r.reason.replace("_", " ")}
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          r.reason === "HER_MISUSE"
+                            ? "bg-[var(--her-soft)] font-bold text-[var(--her)]"
+                            : "bg-[var(--surface-muted)]"
+                        }`}
+                      >
+                        {r.reason === "HER_MISUSE" ? "HER MISUSE" : r.reason.replace("_", " ")}
                       </span>
                       <span className="text-xs text-[var(--ink-muted)]">{relativeFromNow(r.created_at)}</span>
                     </div>
@@ -222,6 +247,17 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
                   <div className="flex flex-wrap items-center gap-2">
                     {r.status === "PENDING" && (
                       <>
+                        {r.reason === "HER_MISUSE" && !r.reported_blocked && r.reported_id !== currentUserId && (
+                          <motion.button
+                            type="button"
+                            disabled={pending}
+                            whileTap={{ scale: 0.97 }}
+                            onClick={() => upholdAndBlock(r.id, r.reported_id)}
+                            className="h-9 rounded-xl bg-[var(--her)] px-3.5 text-xs font-semibold text-white"
+                          >
+                            Uphold &amp; Block
+                          </motion.button>
+                        )}
                         <motion.button
                           type="button"
                           disabled={pending}

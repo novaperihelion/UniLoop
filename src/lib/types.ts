@@ -2,7 +2,7 @@
 
 export type RideStatus = "OPEN" | "FULL" | "COMPLETED" | "CANCELLED";
 export type PlaceKind = "CAMPUS" | "AIRPORT" | "RAILWAY";
-export type ReportReason = "NO_SHOW" | "RUDE" | "SPAM" | "OTHER";
+export type ReportReason = "NO_SHOW" | "HER_MISUSE" | "RUDE" | "SPAM" | "OTHER";
 export type Gender = "female" | "male" | "other" | "prefer_not_to_say";
 
 export interface Place {

@@ -13,6 +13,7 @@ interface ReportMemberSheetProps {
 
 const REASONS: { value: ReportReason; label: string; hint: string }[] = [
   { value: "NO_SHOW", label: "No-show", hint: "Did not turn up for pickup (available near/after departure)" },
+  { value: "HER_MISUSE", label: "HER Mode misuse", hint: "Misrepresented gender or unsafe behaviour in a women-only ride" },
   { value: "SPAM", label: "Spam or fake ride", hint: "Fake listing or misleading details" },
   { value: "RUDE", label: "Unruly behaviour", hint: "Harassment or unsafe behaviour" },
   { value: "OTHER", label: "Other issue", hint: "Something else admins should review" },

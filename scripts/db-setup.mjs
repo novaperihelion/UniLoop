@@ -30,6 +30,7 @@ const migrations = [
   "0004_fare_update.sql",
   "0005_supabase_rides_realtime.sql",
   "0006_her_mode.sql",
+  "0007_her_hardening.sql",
 ];
 
 try {

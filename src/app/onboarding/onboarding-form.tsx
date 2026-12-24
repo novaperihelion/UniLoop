@@ -25,13 +25,17 @@ export function OnboardingForm({
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [phone, setPhone] = useState(initialPhone);
-  const [gender, setGender] = useState<Gender>(initialGender ?? "prefer_not_to_say");
+  const [gender, setGender] = useState<Gender | null>(initialGender);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!gender) {
+      setError("Please select your gender to finish setup.");
+      return;
+    }
     startTransition(async () => {
       const res = await saveProfileAction(name, phone, gender);
       if (!res.ok) {
@@ -105,7 +109,7 @@ export function OnboardingForm({
           ))}
         </div>
         <p className="mt-1.5 text-xs text-[var(--ink-muted)]">
-          Used only to enable <strong>HER</strong> (women-only) mode. Never shown publicly on ride cards.
+          Selected once for <strong>HER</strong> (women-only) mode safety. Never shown publicly on ride cards.
         </p>
       </div>
 
