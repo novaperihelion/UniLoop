@@ -13,6 +13,8 @@ interface RideCardProps {
   index: number;
   onSelect: (ride: Ride) => void;
   routeEstimate?: RouteEstimate;
+  cabPlate?: string | null;
+  cabModel?: string | null;
   badgeText?: string;
   badgeTone?: "warning" | "accent" | "success";
 }
@@ -23,6 +25,8 @@ export function RideCard({
   index,
   onSelect,
   routeEstimate,
+  cabPlate,
+  cabModel,
   badgeText,
   badgeTone = "accent",
 }: RideCardProps) {
@@ -128,6 +132,19 @@ export function RideCard({
           )}
         </div>
       </div>
+
+      {/* Saved cab plate & model (shown in My Rides upcoming & past history!) */}
+      {(cabPlate || cabModel) && (
+        <div className="mt-2.5 flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-[11px]">
+          <span aria-hidden="true">🚕</span>
+          <span className="truncate font-bold tracking-wide text-[var(--ink)]">
+            {cabPlate || cabModel}
+          </span>
+          {cabPlate && cabModel && (
+            <span className="truncate text-[10px] text-[var(--ink-muted)]">· {cabModel}</span>
+          )}
+        </div>
+      )}
 
       {/* Optional note gives natural masonry height variation */}
       {ride.note && (

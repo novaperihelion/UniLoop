@@ -6,26 +6,31 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   acceptTimeChangeAction,
   cancelRideAction,
+  confirmFareReceivedAction,
   confirmSeatAction,
   getRideMembersAction,
   getRideMessagesAction,
+  getRidePrivateDetailsAction,
   joinRideAction,
   joinWaitlistAction,
   leaveRideAction,
   leaveWaitlistAction,
   markAtPickupAction,
+  markFarePaidAction,
   updateMyBagsAction,
+  updateRideCabAndUpiAction,
   updateRideFareAction,
   updateRideTimeAction,
 } from "@/app/rides/actions";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { ExternalRideLinksBar } from "@/components/external-ride-links";
 import { RideChat } from "@/components/ride-chat";
+import { buildUpiLink } from "@/lib/corridor";
 import { rupees, shareFor } from "@/lib/fare";
 import { BAG_OPTIONS, cabFitFor, formatTripCode } from "@/lib/luggage";
 import { formatDurationMin, type RouteEstimate } from "@/lib/routes";
 import { formatWhen, istDate, istTime, minutesUntil, relativeFromNow } from "@/lib/time";
-import type { MyRide, Place, Ride, RideMember, RideMessage } from "@/lib/types";
+import type { MyRide, Place, Ride, RideMember, RideMessage, RidePrivateDetails } from "@/lib/types";
 
 interface RideDetailSheetProps {
   ride: Ride | MyRide | null;
@@ -78,6 +83,16 @@ function RideDetailBody({
   const [members, setMembers] = useState<RideMember[] | null>(null);
   const [messages, setMessages] = useState<RideMessage[] | null>(null);
   const [messageCount, setMessageCount] = useState<number>(0);
+  const [privateDetails, setPrivateDetails] = useState<RidePrivateDetails>(() => ({
+    cab_plate: "cab_plate" in ride ? ride.cab_plate : null,
+    cab_model: "cab_model" in ride ? ride.cab_model : null,
+    payer_upi: "payer_upi" in ride ? ride.payer_upi : null,
+  }));
+  const [editingCab, setEditingCab] = useState(false);
+  const [cabPlateInput, setCabPlateInput] = useState(() => ("cab_plate" in ride && ride.cab_plate ? ride.cab_plate : ""));
+  const [cabModelInput, setCabModelInput] = useState(() => ("cab_model" in ride && ride.cab_model ? ride.cab_model : ""));
+  const [payerUpiInput, setPayerUpiInput] = useState(() => ("payer_upi" in ride && ride.payer_upi ? ride.payer_upi : ""));
+  const [cabSaved, setCabSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [justJoined, setJustJoined] = useState(false);
   const [joinBags, setJoinBags] = useState(1);
@@ -110,12 +125,22 @@ function RideDetailBody({
   useEffect(() => {
     if (!ride.i_am_member) return;
     let active = true;
-    Promise.all([getRideMembersAction(ride.id), getRideMessagesAction(ride.id)]).then(([mRes, msgRes]) => {
+    Promise.all([
+      getRideMembersAction(ride.id),
+      getRideMessagesAction(ride.id),
+      getRidePrivateDetailsAction(ride.id),
+    ]).then(([mRes, msgRes, privRes]) => {
       if (!active) return;
       setMembers(mRes.ok && mRes.data ? mRes.data : []);
       const list = msgRes.ok && msgRes.data ? msgRes.data : [];
       setMessages(list);
       setMessageCount(list.length);
+      if (privRes.ok && privRes.data) {
+        setPrivateDetails(privRes.data);
+        setCabPlateInput(privRes.data.cab_plate ?? "");
+        setCabModelInput(privRes.data.cab_model ?? "");
+        setPayerUpiInput(privRes.data.payer_upi ?? "");
+      }
     });
     return () => {
       active = false;
@@ -145,15 +170,17 @@ function RideDetailBody({
         return;
       }
       setJustJoined(true);
-      const [mRes, msgRes] = await Promise.all([
+      const [mRes, msgRes, privRes] = await Promise.all([
         getRideMembersAction(ride.id),
         getRideMessagesAction(ride.id),
+        getRidePrivateDetailsAction(ride.id),
       ]);
       if (mRes.ok && mRes.data) setMembers(mRes.data);
       if (msgRes.ok && msgRes.data) {
         setMessages(msgRes.data);
         setMessageCount(msgRes.data.length);
       }
+      if (privRes.ok && privRes.data) setPrivateDetails(privRes.data);
       router.refresh();
     });
   }
@@ -164,6 +191,76 @@ function RideDetailBody({
       const res = await updateMyBagsAction(ride.id, nextBags);
       if (!res.ok) {
         setError(res.error ?? "Could not update luggage.");
+        return;
+      }
+      const mRes = await getRideMembersAction(ride.id);
+      if (mRes.ok && mRes.data) setMembers(mRes.data);
+      router.refresh();
+    });
+  }
+
+  function handleSaveCabAndUpi(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setCabSaved(false);
+    startTransition(async () => {
+      const res = await updateRideCabAndUpiAction({
+        rideId: ride.id,
+        cabPlate: cabPlateInput,
+        cabModel: cabModelInput,
+        payerUpi: payerUpiInput,
+      });
+      if (!res.ok) {
+        setError(res.error ?? "Could not save cab details.");
+        return;
+      }
+      setPrivateDetails({
+        cab_plate: cabPlateInput.trim().toUpperCase() || null,
+        cab_model: cabModelInput.trim() || null,
+        payer_upi: payerUpiInput.trim().toLowerCase() || null,
+      });
+      setEditingCab(false);
+      setCabSaved(true);
+      router.refresh();
+    });
+  }
+
+  function handleShareSafetyCard() {
+    const riderNames = (members ?? []).map((m) => m.full_name).join(", ") || (ride.creator_name ?? "Verified GITAM students");
+    const lines = [
+      `🛡️ UniLoop Live Safety Card${ride.women_only ? " (HER Women-Only Ride)" : ""}`,
+      `Route: ${fromName} → ${toName}`,
+      `Departure: ${formatWhen(ride.depart_at)} (IST)`,
+      privateDetails.cab_plate
+        ? `Cab Vehicle #: ${privateDetails.cab_plate}${privateDetails.cab_model ? ` (${privateDetails.cab_model})` : ""}`
+        : `Cab Vehicle #: Pending (will update when driver arrives)`,
+      ride.trip_code ? `Flight / Train: ${ride.trip_code}` : null,
+      routeEstimate ? `Est. travel time: ~${formatDurationMin(routeEstimate.durationMin)}` : null,
+      `Verified College Co-Riders: ${riderNames}`,
+    ].filter(Boolean);
+    window.open(`https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`, "_blank", "noopener,noreferrer");
+  }
+
+  function handleMarkFarePaid() {
+    setError(null);
+    startTransition(async () => {
+      const res = await markFarePaidAction(ride.id);
+      if (!res.ok) {
+        setError(res.error ?? "Could not mark payment.");
+        return;
+      }
+      const mRes = await getRideMembersAction(ride.id);
+      if (mRes.ok && mRes.data) setMembers(mRes.data);
+      router.refresh();
+    });
+  }
+
+  function handleConfirmFareReceived(memberId: string) {
+    setError(null);
+    startTransition(async () => {
+      const res = await confirmFareReceivedAction(ride.id, memberId);
+      if (!res.ok) {
+        setError(res.error ?? "Could not confirm payment.");
         return;
       }
       const mRes = await getRideMembersAction(ride.id);
@@ -612,6 +709,150 @@ function RideDetailBody({
           </div>
         )}
 
+        {cabSaved && (
+          <div className="rounded-2xl bg-[var(--success-soft)] px-4 py-3 text-xs font-semibold text-[var(--success)]">
+            Cab details &amp; UPI saved (also stored permanently in My Rides history).
+          </div>
+        )}
+
+        {/* Member-only Cab Details, Family Safety Card & 1-Tap UPI Split */}
+        {isMember && ride.status !== "CANCELLED" && (
+          <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+                Cab Details, Safety Card &amp; UPI Split
+              </p>
+              {isCreator && !editingCab && (
+                <button
+                  type="button"
+                  onClick={() => setEditingCab(true)}
+                  className="text-xs font-semibold text-[var(--accent)] hover:underline"
+                >
+                  {privateDetails.cab_plate || privateDetails.payer_upi ? "Edit cab / UPI" : "+ Add cab plate & UPI"}
+                </button>
+              )}
+            </div>
+
+            {editingCab && isCreator ? (
+              <form onSubmit={handleSaveCabAndUpi} className="space-y-2.5">
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    maxLength={20}
+                    value={cabPlateInput}
+                    onChange={(e) => setCabPlateInput(e.target.value.toUpperCase())}
+                    placeholder="Plate: AP 31 TV 4821"
+                    className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold uppercase outline-none focus:border-[var(--accent)]"
+                  />
+                  <input
+                    type="text"
+                    maxLength={60}
+                    value={cabModelInput}
+                    onChange={(e) => setCabModelInput(e.target.value)}
+                    placeholder="Car: White Swift Dzire"
+                    className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={payerUpiInput}
+                  onChange={(e) => setPayerUpiInput(e.target.value)}
+                  placeholder="Your UPI ID for co-rider split (e.g. name@okaxis)"
+                  className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs outline-none focus:border-[var(--accent)]"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={pending}
+                    className="h-9 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
+                  >
+                    {pending ? "Saving…" : "Save to ride & history"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingCab(false)}
+                    className="h-9 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="space-y-2.5">
+                {privateDetails.cab_plate || privateDetails.cab_model ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--bg)] px-3 py-2.5 text-xs">
+                    <div>
+                      <span className="font-bold tracking-wide text-[var(--ink)]">
+                        🚕 {privateDetails.cab_plate ?? "Cab logged"}
+                      </span>
+                      {privateDetails.cab_model && (
+                        <span className="ml-1.5 text-[var(--ink-muted)]">· {privateDetails.cab_model}</span>
+                      )}
+                    </div>
+                    <span className="rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--success)]">
+                      Saved in history
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    {isCreator
+                      ? "Once you book the cab, log its vehicle plate & your UPI ID so co-riders can share a Safety Card and settle in 1 tap."
+                      : "Waiting for the ride owner to log the booked cab number plate & UPI ID."}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleShareSafetyCard}
+                    className="flex h-10 flex-1 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                  >
+                    🛡️ Share Safety Card to Family
+                  </button>
+
+                  {!isCreator && privateDetails.payer_upi && (
+                    <a
+                      href={buildUpiLink({
+                        upiId: privateDetails.payer_upi,
+                        payeeName: ride.creator_name ?? "UniLoop Rider",
+                        amount: shareFor(ride.est_fare, displayMembersCount),
+                        note: `UniLoop ${fromShort} to ${toShort}`,
+                      })}
+                      className="flex h-10 flex-1 items-center justify-center rounded-xl bg-[var(--accent)] px-3 text-xs font-semibold text-white transition hover:bg-[var(--accent-hover)]"
+                    >
+                      Pay {rupees(shareFor(ride.est_fare, displayMembersCount))} via UPI
+                    </a>
+                  )}
+                </div>
+
+                {/* Co-rider payment settlement button */}
+                {!isCreator && myMemberRow && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--bg)] px-3 py-2 text-xs">
+                    <span className="text-[var(--ink-muted)]">
+                      {myMemberRow.paid_confirmed_at
+                        ? "Your split is settled & confirmed ✓"
+                        : myMemberRow.paid_at
+                          ? "Marked paid — waiting for owner confirmation"
+                          : `Your share: ~${rupees(shareFor(ride.est_fare, displayMembersCount))}`}
+                    </span>
+                    {!myMemberRow.paid_at && !myMemberRow.paid_confirmed_at && (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={handleMarkFarePaid}
+                        className="shrink-0 rounded-lg bg-[var(--ink)] px-2.5 py-1 text-[11px] font-semibold text-white"
+                      >
+                        I paid ✓
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Note */}
         {ride.note && (
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
@@ -700,6 +941,16 @@ function RideDetailBody({
                       <span className="rounded-full bg-[var(--bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-muted)]">
                         🧳 {m.bags}
                       </span>
+                      {!m.is_creator && m.paid_confirmed_at && (
+                        <span className="rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--success)]">
+                          Paid ✓
+                        </span>
+                      )}
+                      {!m.is_creator && m.paid_at && !m.paid_confirmed_at && (
+                        <span className="rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--warning)]">
+                          Marked paid
+                        </span>
+                      )}
                       {m.no_show_count > 0 && (
                         <span className="rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--warning)]">
                           {m.no_show_count} no-show
@@ -714,7 +965,17 @@ function RideDetailBody({
                     </a>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                    {isCreator && m.user_id !== currentUserId && !m.paid_confirmed_at && (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => handleConfirmFareReceived(m.user_id)}
+                        className="rounded-xl bg-[var(--success-soft)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--success)] hover:bg-[var(--success)] hover:text-white"
+                      >
+                        Confirm paid ✓
+                      </button>
+                    )}
                     {m.user_id !== currentUserId && (
                       <a
                         href={`https://wa.me/91${m.phone}`}

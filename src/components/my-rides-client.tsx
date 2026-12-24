@@ -157,6 +157,8 @@ export function MyRidesClient({
                 ride={ride}
                 placesById={placesById}
                 routeEstimate={routeEstimates[routeKey(ride.from_place, ride.to_place)]}
+                cabPlate={ride.cab_plate}
+                cabModel={ride.cab_model}
                 index={idx}
                 badgeText={badgeText}
                 badgeTone={badgeTone}

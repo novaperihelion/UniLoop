@@ -25,7 +25,7 @@ interface CreateRideSheetProps {
   defaultTo?: string;
   defaultDate?: string;
   defaultTime?: string;
-  onCreated?: (rideId: string) => void;
+  onCreated?: (ride: { id: string; fromPlace: string; toPlace: string }) => void;
   onSelectExistingRide?: (rideId: string) => void;
 }
 
@@ -198,7 +198,9 @@ export function CreateRideSheet({
       setFareEditedManually(false);
       router.refresh();
       onClose();
-      if (res.data?.id && onCreated) onCreated(res.data.id);
+      if (res.data?.id && onCreated) {
+        onCreated({ id: res.data.id, fromPlace: trimmedFrom, toPlace: trimmedTo });
+      }
     });
   }
 

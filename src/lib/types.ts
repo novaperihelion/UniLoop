@@ -62,8 +62,29 @@ export interface MyRide extends Ride {
   accepted_version: number;
   my_bags: number;
   my_at_pickup_at: string | null;
+  my_paid_at: string | null;
+  my_paid_confirmed_at: string | null;
+  cab_plate: string | null;
+  cab_model: string | null;
+  payer_upi: string | null;
   needs_time_accept: boolean;
   needs_confirm: boolean;
+}
+
+export interface RidePrivateDetails {
+  cab_plate: string | null;
+  cab_model: string | null;
+  payer_upi: string | null;
+}
+
+export interface RideWatch {
+  id: number;
+  from_place: string;
+  to_place: string;
+  target_at: string;
+  women_only: boolean;
+  notified_at: string | null;
+  created_at: string;
 }
 
 export interface RideMember {
@@ -78,6 +99,8 @@ export interface RideMember {
   completed_rides: number;
   bags: number;
   at_pickup_at: string | null;
+  paid_at: string | null;
+  paid_confirmed_at: string | null;
 }
 
 export interface AppNotification {

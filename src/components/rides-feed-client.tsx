@@ -1,21 +1,24 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
+import { deleteWatchAction, watchRouteAction } from "@/app/rides/actions";
 import { CreateRideSheet } from "@/components/create-ride-sheet";
 import { ReportMemberSheet } from "@/components/report-member-sheet";
 import { RideCard } from "@/components/ride-card";
 import { RideDetailSheet } from "@/components/ride-detail-sheet";
+import { computeDemandClusters, findEnRouteMatches } from "@/lib/corridor";
 import { matchesPlace } from "@/lib/places-match";
 import { routeKey, type RouteEstimate } from "@/lib/routes";
 import { getSupabase } from "@/lib/supabase/client";
-import { istDate, istInputToISO } from "@/lib/time";
-import type { Place, Ride, RideMember } from "@/lib/types";
+import { formatWhen, istDate, istInputToISO, suggestedDeparture } from "@/lib/time";
+import type { Place, Ride, RideMember, RideWatch } from "@/lib/types";
 
 interface RidesFeedClientProps {
   rides: Ride[];
   places: Place[];
+  watches?: RideWatch[];
   currentUserId: string;
   isFemale: boolean;
   routeEstimates: Record<string, RouteEstimate>;
@@ -25,12 +28,27 @@ interface RidesFeedClientProps {
 export function RidesFeedClient({
   rides,
   places,
+  watches = [],
   currentUserId,
   isFemale,
   routeEstimates,
   initialSelectedRideId,
 }: RidesFeedClientProps) {
   const router = useRouter();
+  const [watchPending, startWatchTransition] = useTransition();
+  const [watchMsg, setWatchMsg] = useState<string | null>(null);
+  const [watchErr, setWatchErr] = useState<string | null>(null);
+  const [returnSuggestion, setReturnSuggestion] = useState<{
+    fromPlace: string;
+    toPlace: string;
+    date: string;
+  } | null>(null);
+  const [createPreset, setCreatePreset] = useState<{
+    from?: string;
+    to?: string;
+    date?: string;
+    time?: string;
+  } | null>(null);
   const placesById = useMemo(
     () => Object.fromEntries(places.map((p) => [p.id, p])),
     [places],
@@ -127,6 +145,78 @@ export function RidesFeedClient({
 
   const hasFilters = Boolean(fromFilter || toFilter || queryFilter.trim() || dateFilter || timeFilter || onlyOpen || herMode);
 
+  // Demand cluster pills ("Busy departure slots") from open upcoming rides
+  const demandClusters = useMemo(() => {
+    const visiblePool = herMode
+      ? rides.filter((r) => r.women_only && r.all_members_female)
+      : rides;
+    return computeDemandClusters(visiblePool);
+  }, [rides, herMode]);
+
+  // Visakhapatnam corridor en-route matches (cabs heading farther past user's desired stop)
+  const enRouteMatches = useMemo(() => {
+    const targetFrom = fromFilter || (queryFilter.trim().length >= 2 ? "campus" : "");
+    const targetTo = toFilter || queryFilter.trim();
+    if (!targetFrom || !targetTo) return [];
+    return findEnRouteMatches(rides, {
+      fromFilter: targetFrom,
+      toFilter: targetTo,
+      alreadyMatchedIds: new Set(filteredRides.map((r) => r.id)),
+      herMode,
+      placesById,
+    });
+  }, [rides, filteredRides, fromFilter, toFilter, queryFilter, herMode, placesById]);
+
+  const activeWatches = useMemo(
+    () => watches.filter((w) => !w.notified_at),
+    [watches],
+  );
+
+  function handleWatchSlot() {
+    const fromVal = fromFilter || "campus";
+    const toVal = toFilter || queryFilter.trim() || "vtz-airport";
+    const slot = suggestedDeparture(120);
+    const useDate = dateFilter || slot.date;
+    const useTime = timeFilter || slot.time;
+    setWatchMsg(null);
+    setWatchErr(null);
+    startWatchTransition(async () => {
+      const res = await watchRouteAction({
+        fromPlace: fromVal,
+        toPlace: toVal,
+        date: useDate,
+        time: useTime,
+        womenOnly: herMode,
+      });
+      if (!res.ok) {
+        setWatchErr(res.error ?? "Could not create route alert.");
+        return;
+      }
+      setWatchMsg(
+        `Route alert set! We'll notify you the moment someone posts ${placesById[fromVal]?.short_name ?? fromVal} → ${placesById[toVal]?.short_name ?? toVal}.`,
+      );
+      router.refresh();
+    });
+  }
+
+  function handleDeleteWatch(id: number) {
+    startWatchTransition(async () => {
+      await deleteWatchAction(id);
+      router.refresh();
+    });
+  }
+
+  function openReturnRideSheet() {
+    if (!returnSuggestion) return;
+    setCreatePreset({
+      from: returnSuggestion.fromPlace,
+      to: returnSuggestion.toPlace,
+      date: returnSuggestion.date,
+    });
+    setReturnSuggestion(null);
+    setCreateOpen(true);
+  }
+
   function clearFilters() {
     setFromFilter("");
     setToFilter("");
@@ -181,7 +271,10 @@ export function RidesFeedClient({
           <motion.button
             type="button"
             whileTap={{ scale: 0.96 }}
-            onClick={() => setCreateOpen(true)}
+            onClick={() => {
+              setCreatePreset(null);
+              setCreateOpen(true);
+            }}
             className="inline-flex h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--accent-hover)]"
           >
             <span className="text-base leading-none">+</span>
@@ -189,6 +282,35 @@ export function RidesFeedClient({
           </motion.button>
         </div>
       </div>
+
+      {/* 1-tap Return Trip Suggestion after posting an outbound ride */}
+      {returnSuggestion && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--success)]/35 bg-[var(--success-soft)] px-4 py-3 text-xs">
+          <div>
+            <p className="font-bold text-[var(--success)]">Ride posted! Coming back after your trip?</p>
+            <p className="text-[var(--ink-muted)]">
+              Pre-fill your return pool ({placesById[returnSuggestion.fromPlace]?.short_name ?? returnSuggestion.fromPlace} →{" "}
+              {placesById[returnSuggestion.toPlace]?.short_name ?? returnSuggestion.toPlace}) so seats fill early.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={openReturnRideSheet}
+              className="rounded-xl bg-[var(--success)] px-3 py-1.5 font-semibold text-white"
+            >
+              Plan return trip →
+            </button>
+            <button
+              type="button"
+              onClick={() => setReturnSuggestion(null)}
+              className="text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Active HER Mode safety strip */}
       {herMode && (
@@ -303,6 +425,16 @@ export function RidesFeedClient({
                 Showing ±60 min window
               </span>
             )}
+            {(fromFilter && toFilter) && (
+              <button
+                type="button"
+                disabled={watchPending}
+                onClick={handleWatchSlot}
+                className="rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+              >
+                🔔 Alert me for new rides
+              </button>
+            )}
           </div>
 
           {hasFilters && (
@@ -315,7 +447,66 @@ export function RidesFeedClient({
             </button>
           )}
         </div>
+
+        {/* Demand Cluster Pills ("Busy departure slots") */}
+        {demandClusters.length > 0 && !timeFilter && (
+          <div className="mt-3 flex items-center gap-2 overflow-x-auto border-t border-[var(--border)]/70 pt-3">
+            <span className="shrink-0 text-[11px] font-semibold text-[var(--ink-muted)]">
+              Busy slots:
+            </span>
+            {demandClusters.map((c) => (
+              <button
+                key={c.key}
+                type="button"
+                onClick={() => {
+                  setDateFilter(c.date);
+                  setTimeFilter(c.time);
+                }}
+                className="shrink-0 rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1 text-[11px] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
+              >
+                {c.label} · {c.rideCount} ride{c.rideCount === 1 ? "" : "s"}
+              </button>
+            ))}
+          </div>
+        )}
       </section>
+
+      {/* Route watch feedback & active watched slots */}
+      {watchMsg && (
+        <div className="rounded-2xl bg-[var(--success-soft)] px-4 py-3 text-xs font-semibold text-[var(--success)]">
+          {watchMsg}
+        </div>
+      )}
+      {watchErr && (
+        <div role="alert" className="rounded-2xl bg-[var(--danger-soft)] px-4 py-3 text-xs font-semibold text-[var(--danger)]">
+          {watchErr}
+        </div>
+      )}
+
+      {activeWatches.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-semibold text-[var(--ink-muted)]">Watching:</span>
+          {activeWatches.map((w) => (
+            <span
+              key={w.id}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-[11px] font-medium text-[var(--ink)]"
+            >
+              <span>
+                🔔 {placesById[w.from_place]?.short_name ?? w.from_place} →{" "}
+                {placesById[w.to_place]?.short_name ?? w.to_place} · {formatWhen(w.target_at)}
+              </span>
+              <button
+                type="button"
+                aria-label="Remove route watch"
+                onClick={() => handleDeleteWatch(w.id)}
+                className="ml-0.5 text-[var(--ink-muted)] hover:text-[var(--danger)]"
+              >
+                ✕
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* Masonry Ride Grid */}
       {filteredRides.length === 0 ? (
@@ -330,11 +521,24 @@ export function RidesFeedClient({
             <motion.button
               type="button"
               whileTap={{ scale: 0.97 }}
-              onClick={() => setCreateOpen(true)}
+              onClick={() => {
+                setCreatePreset(null);
+                setCreateOpen(true);
+              }}
               className="h-11 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
             >
               Post a ride for this slot
             </motion.button>
+            {hasFilters && (
+              <button
+                type="button"
+                disabled={watchPending}
+                onClick={handleWatchSlot}
+                className="h-11 rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] px-5 text-sm font-semibold text-[var(--accent)]"
+              >
+                🔔 Alert me if someone posts
+              </button>
+            )}
             {hasFilters && (
               <button
                 type="button"
@@ -361,20 +565,53 @@ export function RidesFeedClient({
         </div>
       )}
 
+      {/* En-Route / Along-The-Way Corridor Matches (Visakhapatnam NH-16 corridor) */}
+      {enRouteMatches.length > 0 && (
+        <section aria-label="En-route rides passing your stop" className="space-y-3 pt-2">
+          <div>
+            <h2 className="text-sm font-bold tracking-tight text-[var(--ink)]">
+              En-route matches along the Visakhapatnam corridor
+            </h2>
+            <p className="text-xs text-[var(--ink-muted)]">
+              These cabs are heading farther in the same direction and pass right by your stop — ask in chat to hop off on the way!
+            </p>
+          </div>
+          <div className="columns-2 gap-3.5 md:columns-3 lg:columns-4">
+            {enRouteMatches.map((m, idx) => (
+              <RideCard
+                key={`enroute-${m.ride.id}`}
+                ride={m.ride}
+                placesById={placesById}
+                routeEstimate={routeEstimates[routeKey(m.ride.from_place, m.ride.to_place)]}
+                badgeText="En-route match"
+                badgeTone="success"
+                index={idx}
+                onSelect={(r) => setSelectedRideId(r.id)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Sheets */}
       <CreateRideSheet
-        key={`create-${herMode ? "her" : "all"}-${createOpen ? "open" : "closed"}`}
+        key={`create-${herMode ? "her" : "all"}-${createOpen ? "open" : "closed"}-${createPreset?.from ?? ""}-${createPreset?.to ?? ""}`}
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         places={places}
         existingRides={rides}
         canUseHer={isFemale}
         defaultWomenOnly={herMode}
-        defaultFrom={fromFilter || undefined}
-        defaultTo={toFilter || undefined}
-        defaultDate={dateFilter || undefined}
-        defaultTime={timeFilter || undefined}
-        onCreated={(id) => setSelectedRideId(id)}
+        defaultFrom={createPreset?.from ?? (fromFilter || undefined)}
+        defaultTo={createPreset?.to ?? (toFilter || undefined)}
+        defaultDate={createPreset?.date ?? (dateFilter || undefined)}
+        defaultTime={createPreset?.time ?? (timeFilter || undefined)}
+        onCreated={({ id, fromPlace, toPlace }) => {
+          setSelectedRideId(id);
+          // Suggest planning the return ride 3 days later
+          const retDate = istDate(new Date(Date.now() + 3 * 86_400_000));
+          setReturnSuggestion({ fromPlace: toPlace, toPlace: fromPlace, date: retDate });
+        }}
         onSelectExistingRide={(id) => {
           setCreateOpen(false);
           setSelectedRideId(id);

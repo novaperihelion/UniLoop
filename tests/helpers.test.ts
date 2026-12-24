@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildUpiLink, computeDemandClusters, findEnRouteMatches } from "@/lib/corridor";
 import { emailAllowed, normalisePhone, shareFor } from "@/lib/fare";
 import { cabFitFor, formatTripCode } from "@/lib/luggage";
 import { findSimilarOpenRides, matchesPlace } from "@/lib/places-match";
@@ -161,5 +162,66 @@ describe("smart place matching and duplicate ride detection", () => {
     expect(cabFitFor(6, 2).needsSuv).toBe(true);
     expect(formatTripCode("6e-512")).toBe("✈ 6E-512");
     expect(formatTripCode("12727")).toBe("🚆 12727");
+  });
+
+  it("matches Visakhapatnam corridor en-route rides, demand clusters, and UPI deep links", () => {
+    const baseMs = new Date("2026-12-25T10:00:00.000Z").getTime();
+    const airportRide: Ride = {
+      id: "r-airport",
+      from_place: "campus",
+      to_place: "vtz-airport",
+      depart_at: new Date(baseMs).toISOString(),
+      seats_total: 4,
+      member_count: 2,
+      seats_left: 2,
+      est_fare: 650,
+      share_now: 325,
+      share_if_join: 217,
+      status: "OPEN",
+      note: null,
+      trip_code: "6E-512",
+      creator_id: "u1",
+      creator_name: "Rohan",
+      creator_no_shows: 0,
+      creator_completed_rides: 2,
+      time_version: 1,
+      created_at: new Date(baseMs).toISOString(),
+      women_only: false,
+      all_members_female: false,
+      i_am_member: false,
+      i_am_waitlisted: false,
+      waitlist_count: 0,
+      total_bags: 2,
+    };
+
+    // Searching GITAM -> NAD Junction finds the GITAM -> Airport cab passing NAD on the way!
+    const enRoute = findEnRouteMatches([airportRide], {
+      fromFilter: "campus",
+      toFilter: "NAD Junction",
+      alreadyMatchedIds: new Set(),
+      herMode: false,
+      placesById,
+    });
+    expect(enRoute).toHaveLength(1);
+    expect(enRoute[0].ride.id).toBe("r-airport");
+
+    // Reverse search (Airport -> GITAM) should NOT match outbound cab
+    const wrongDir = findEnRouteMatches([airportRide], {
+      fromFilter: "vtz-airport",
+      toFilter: "campus",
+      alreadyMatchedIds: new Set(),
+      herMode: false,
+      placesById,
+    });
+    expect(wrongDir).toHaveLength(0);
+
+    const clusters = computeDemandClusters([airportRide], new Date(baseMs));
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0].rideCount).toBe(1);
+
+    const upi = buildUpiLink({ upiId: "rohan@okaxis", payeeName: "Rohan", amount: 163, note: "UniLoop Cab" });
+    expect(upi).toContain("upi://pay?");
+    expect(upi).toContain("pa=rohan%40okaxis");
+    expect(upi).toContain("am=163");
   });
 });

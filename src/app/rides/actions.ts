@@ -9,7 +9,7 @@ import {
 } from "@/lib/routes.server";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { istInputToISO } from "@/lib/time";
-import type { Place, Ride, RideMember, RideMessage } from "@/lib/types";
+import type { Place, Ride, RideMember, RideMessage, RidePrivateDetails, RideWatch } from "@/lib/types";
 
 export interface ActionResult<T = undefined> {
   ok: boolean;
@@ -83,6 +83,101 @@ export async function markAtPickupAction(rideId: string): Promise<ActionResult> 
 
   revalidatePath("/");
   revalidatePath("/my-rides");
+  return { ok: true };
+}
+
+export async function getRidePrivateDetailsAction(
+  rideId: string,
+): Promise<ActionResult<RidePrivateDetails>> {
+  const supabase = await createSupabaseServer();
+  const { data, error } = await supabase.rpc("get_ride_private_details", { p_ride: rideId });
+  if (error) return { ok: false, error: error.message };
+  const row = (Array.isArray(data) ? data[0] : data) as RidePrivateDetails | undefined;
+  return {
+    ok: true,
+    data: row ?? { cab_plate: null, cab_model: null, payer_upi: null },
+  };
+}
+
+export async function updateRideCabAndUpiAction(input: {
+  rideId: string;
+  cabPlate: string;
+  cabModel: string;
+  payerUpi: string;
+}): Promise<ActionResult> {
+  const supabase = await createSupabaseServer();
+  const { error } = await supabase.rpc("update_ride_cab_and_upi", {
+    p_ride: input.rideId,
+    p_cab_plate: input.cabPlate.trim() || null,
+    p_cab_model: input.cabModel.trim() || null,
+    p_payer_upi: input.payerUpi.trim() || null,
+  });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/");
+  revalidatePath("/my-rides");
+  return { ok: true };
+}
+
+export async function markFarePaidAction(rideId: string): Promise<ActionResult> {
+  const supabase = await createSupabaseServer();
+  const { error } = await supabase.rpc("mark_fare_paid", { p_ride: rideId });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/");
+  revalidatePath("/my-rides");
+  return { ok: true };
+}
+
+export async function confirmFareReceivedAction(
+  rideId: string,
+  memberId: string,
+): Promise<ActionResult> {
+  const supabase = await createSupabaseServer();
+  const { error } = await supabase.rpc("confirm_fare_received", {
+    p_ride: rideId,
+    p_member: memberId,
+  });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/");
+  revalidatePath("/my-rides");
+  return { ok: true };
+}
+
+export async function watchRouteAction(input: {
+  fromPlace: string;
+  toPlace: string;
+  date: string;
+  time: string;
+  womenOnly?: boolean;
+}): Promise<ActionResult<RideWatch>> {
+  let targetAt: string;
+  try {
+    targetAt = istInputToISO(input.date, input.time);
+  } catch {
+    return { ok: false, error: "Pick a valid date and time to watch." };
+  }
+
+  const supabase = await createSupabaseServer();
+  const { data, error } = await supabase.rpc("watch_route", {
+    p_from: input.fromPlace,
+    p_to: input.toPlace,
+    p_target_at: targetAt,
+    p_women_only: Boolean(input.womenOnly),
+  });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/");
+  return { ok: true, data: data as RideWatch };
+}
+
+export async function deleteWatchAction(watchId: number): Promise<ActionResult> {
+  const supabase = await createSupabaseServer();
+  const { error } = await supabase.rpc("delete_watch", { p_watch_id: watchId });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/");
   return { ok: true };
 }
 

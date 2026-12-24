@@ -529,6 +529,76 @@ describe("luggage, flight/train code, trust score & pickup check-in", () => {
   });
 });
 
+describe("cab plate history, UPI settlement & passive route watches", () => {
+  it("keeps cab plate & UPI private to members, preserves cab details in past history, and tracks UPI settlement", async () => {
+    const owner = await t.makeUser("Cab Owner");
+    const rider = await t.makeUser("Cab Rider");
+    const outsider = await t.makeUser("Cab Outsider");
+
+    const rideId = await t.makeRide(owner.id, 6600, 4, 650, "campus", "vtz-airport");
+    await t.as(rider.id, "select join_ride($1, 1)", [rideId]);
+
+    // Owner logs cab plate, model & UPI ID
+    await t.as(owner.id, "select update_ride_cab_and_upi($1, 'ap 31 tv 4821', 'White Dzire', 'owner@okaxis')", [rideId]);
+
+    // Outsider cannot read private details via RPC or direct RLS query
+    await expect(t.as(outsider.id, "select * from get_ride_private_details($1)", [rideId])).rejects.toThrow(/Join the ride/);
+    expect(await t.as(outsider.id, "select * from ride_private_details where ride_id = $1", [rideId])).toHaveLength(0);
+
+    // Rider reads normalized plate & UPI
+    const [priv] = await t.as<{ cab_plate: string; cab_model: string; payer_upi: string }>(
+      rider.id,
+      "select * from get_ride_private_details($1)",
+      [rideId],
+    );
+    expect(priv.cab_plate).toBe("AP 31 TV 4821");
+    expect(priv.payer_upi).toBe("owner@okaxis");
+
+    // Rider marks paid -> owner confirms received
+    await t.as(rider.id, "select mark_fare_paid($1)", [rideId]);
+    await t.as(owner.id, "select confirm_fare_received($1, $2)", [rideId, rider.id]);
+
+    // Complete ride -> cab plate & settled payment remain visible in My Rides history
+    await t.admin("update rides set status = 'COMPLETED' where id = $1", [rideId]);
+    const [historyRow] = await t.as<{ cab_plate: string; cab_model: string; my_paid_confirmed_at: string | null }>(
+      rider.id,
+      "select cab_plate, cab_model, my_paid_confirmed_at from my_ride_feed where id = $1",
+      [rideId],
+    );
+    expect(historyRow.cab_plate).toBe("AP 31 TV 4821");
+    expect(historyRow.cab_model).toBe("White Dzire");
+    expect(historyRow.my_paid_confirmed_at).not.toBeNull();
+  });
+
+  it("notifies passive route watchers when a matching ride is posted (respecting HER Mode)", async () => {
+    const fWatcher = await t.makeUser("Female Watcher", { gender: "female" });
+    const mWatcher = await t.makeUser("Male Watcher", { gender: "male" });
+    const fPoster = await t.makeUser("Female Poster", { gender: "female" });
+
+    // Both watch GITAM -> Duvvada ~12 hours from now
+    await t.as(fWatcher.id, "select watch_route('campus', 'duvvada', now() + interval '12 hours', true)");
+    await t.as(mWatcher.id, "select watch_route('campus', 'duvvada', now() + interval '12 hours', false)");
+
+    // Female posts a HER ride on that route 12h20m from now
+    const [herRide] = await t.as<{ id: string }>(
+      fPoster.id,
+      "select * from create_ride('campus', 'duvvada', now() + interval '12 hours 20 minutes', 4, 750, null, true)",
+    );
+
+    // Female watcher gets WATCH_MATCH; male watcher must NOT be alerted about a HER ride
+    const fAlerts = await t.admin(
+      "select kind from notifications where user_id = $1 and ride_id = $2 and kind = 'WATCH_MATCH'",
+      [fWatcher.id, herRide.id],
+    );
+    const mAlerts = await t.admin(
+      "select kind from notifications where user_id = $1 and ride_id = $2 and kind = 'WATCH_MATCH'",
+      [mWatcher.id, herRide.id],
+    );
+    expect(fAlerts).toHaveLength(1);
+    expect(mAlerts).toHaveLength(0);
+  });
+});
+
 describe("demo seed", () => {
   it("reseed_demo_data builds a demo world", async () => {
     for (const name of ["asha", "rohan", "priya", "kabir", "meera", "arjun", "admin"]) {
