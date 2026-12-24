@@ -5,7 +5,8 @@ import { cabFitFor, formatTripCode } from "@/lib/luggage";
 import { findSimilarOpenRides, matchesPlace } from "@/lib/places-match";
 import { buildExternalRideLinks, calculateSmartFare, formatDurationMin, getPlaceAddress } from "@/lib/routes";
 import { formatDay, formatTime, istDate, istInputToISO, relativeFromNow } from "@/lib/time";
-import type { Place, Ride } from "@/lib/types";
+import { buildRideIcs, buildSafetyWhatsAppUrl, computeUserImpact } from "@/lib/travel-utils";
+import type { MyRide, Place, Ride } from "@/lib/types";
 
 describe("time helpers (IST)", () => {
   it("converts IST input to UTC", () => {
@@ -223,5 +224,87 @@ describe("smart place matching and duplicate ride detection", () => {
     expect(upi).toContain("upi://pay?");
     expect(upi).toContain("pa=rohan%40okaxis");
     expect(upi).toContain("am=163");
+  });
+
+  it("computes fare savings and CO2 avoided, exports .ics with alarms, and targets saved family WhatsApp", () => {
+    const sharedRide: MyRide = {
+      id: "r-impact-1",
+      from_place: "campus",
+      to_place: "vtz-airport",
+      depart_at: "2026-12-25T10:00:00.000Z",
+      seats_total: 4,
+      member_count: 3,
+      seats_left: 1,
+      est_fare: 600,
+      share_now: 200,
+      share_if_join: 150,
+      status: "COMPLETED",
+      note: "Meet at GITAM Main Gate",
+      trip_code: "6E-512",
+      creator_id: "u1",
+      creator_name: "Asha",
+      creator_no_shows: 0,
+      creator_completed_rides: 3,
+      time_version: 1,
+      created_at: "2026-12-24T10:00:00.000Z",
+      women_only: false,
+      all_members_female: false,
+      i_am_member: true,
+      i_am_waitlisted: false,
+      waitlist_count: 0,
+      total_bags: 3,
+      joined_at: "2026-12-24T10:00:00.000Z",
+      confirmed_at: "2026-12-25T07:00:00.000Z",
+      accepted_version: 1,
+      my_bags: 1,
+      my_at_pickup_at: null,
+      my_paid_at: null,
+      my_paid_confirmed_at: null,
+      cab_plate: "AP 31 TV 4821",
+      cab_model: "White Swift Dzire",
+      payer_upi: "asha@okaxis",
+      needs_time_accept: false,
+      needs_confirm: false,
+    };
+
+    const cancelledRide: MyRide = { ...sharedRide, id: "r-cancelled", status: "CANCELLED" };
+
+    const impact = computeUserImpact([sharedRide, cancelledRide], placesById, {
+      "campus->vtz-airport": {
+        distanceKm: 24,
+        durationMin: 40,
+        staticDurationMin: 36,
+        suggestedFare: 600,
+        fareBreakdown: "",
+        source: "google_maps",
+      },
+    });
+    // Saved: 600 - 200 = 400; CO2: (2/3) * 24 * 0.15 = 2.4 kg
+    expect(impact.sharedTrips).toBe(1);
+    expect(impact.totalSavedRs).toBe(400);
+    expect(impact.co2SavedKg).toBe(2.4);
+
+    const ics = buildRideIcs({
+      rideId: sharedRide.id,
+      fromName: "GITAM Campus, Rushikonda",
+      toName: "Visakhapatnam Intl Airport",
+      departAtIso: sharedRide.depart_at,
+      durationMin: 40,
+      estShareRs: 200,
+      tripCode: "6E-512",
+      cabPlate: "AP 31 TV 4821",
+    });
+    expect(ics).toContain("BEGIN:VCALENDAR");
+    expect(ics).toContain("TRIGGER:-PT3H");
+    expect(ics).toContain("TRIGGER:-PT45M");
+    expect(ics).toContain("AP 31 TV 4821");
+    expect(ics).toContain("GITAM Campus\\, Rushikonda");
+
+    expect(buildSafetyWhatsAppUrl("Safe trip!", "9876543210")).toBe(
+      "https://wa.me/919876543210?text=Safe%20trip!",
+    );
+    expect(buildSafetyWhatsAppUrl("Safe trip!", null)).toBe(
+      "https://wa.me/?text=Safe%20trip!",
+    );
   });
 });

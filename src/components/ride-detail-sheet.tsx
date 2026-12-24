@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import Link from "next/link";
+import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -30,6 +31,12 @@ import { rupees, shareFor } from "@/lib/fare";
 import { BAG_OPTIONS, cabFitFor, formatTripCode } from "@/lib/luggage";
 import { formatDurationMin, type RouteEstimate } from "@/lib/routes";
 import { formatWhen, istDate, istTime, minutesUntil, relativeFromNow } from "@/lib/time";
+import {
+  buildRideIcs,
+  buildSafetyWhatsAppUrl,
+  readEmergencyContact,
+  subscribeEmergencyContact,
+} from "@/lib/travel-utils";
 import type { MyRide, Place, Ride, RideMember, RideMessage, RidePrivateDetails } from "@/lib/types";
 
 interface RideDetailSheetProps {
@@ -99,7 +106,13 @@ function RideDetailBody({
   const [joinBags, setJoinBags] = useState(1);
   const [waitlisted, setWaitlisted] = useState<boolean>(() => Boolean(ride.i_am_waitlisted));
   const [copied, setCopied] = useState(false);
+  const [calendarSaved, setCalendarSaved] = useState(false);
   const [splitCopied, setSplitCopied] = useState(false);
+  const emergencyContact = useSyncExternalStore(
+    subscribeEmergencyContact,
+    readEmergencyContact,
+    () => null,
+  );
   const [editingTime, setEditingTime] = useState(false);
   const [newDate, setNewDate] = useState(() => istDate(ride.depart_at));
   const [newTime, setNewTime] = useState(() => istTime(ride.depart_at));
@@ -241,7 +254,38 @@ function RideDetailBody({
       routeEstimate ? `Est. travel time: ~${formatDurationMin(routeEstimate.durationMin)}` : null,
       `Verified College Co-Riders: ${riderNames}`,
     ].filter(Boolean);
-    window.open(`https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`, "_blank", "noopener,noreferrer");
+    window.open(
+      buildSafetyWhatsAppUrl(lines.join("\n"), emergencyContact?.phone),
+      "_blank",
+      "noopener,noreferrer",
+    );
+  }
+
+  function handleAddToCalendar() {
+    const ics = buildRideIcs({
+      rideId: ride.id,
+      fromName,
+      toName,
+      departAtIso: ride.depart_at,
+      durationMin: routeEstimate?.durationMin,
+      estShareRs: isMember ? perHeadNow : ride.share_if_join,
+      tripCode: ride.trip_code,
+      cabPlate: privateDetails.cab_plate,
+      cabModel: privateDetails.cab_model,
+      note: ride.note,
+      rideUrl: `${window.location.origin}/?ride=${ride.id}`,
+    });
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `uniloop-${fromShort.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setCalendarSaved(true);
+    setTimeout(() => setCalendarSaved(false), 2500);
   }
 
   function handleMarkFarePaid() {
@@ -619,13 +663,27 @@ function RideDetailBody({
                   )}
 
                   {ride.status !== "CANCELLED" && (
-                    <button
-                      type="button"
-                      onClick={handleShareSafetyCard}
-                      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
-                    >
-                      <span>🛡️ Share Safety Card to Family (WhatsApp)</span>
-                    </button>
+                    <div className="space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={handleShareSafetyCard}
+                        className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                      >
+                        <span>
+                          {emergencyContact
+                            ? `🛡️ Send Safety Card to ${emergencyContact.name}`
+                            : "🛡️ Share Safety Card to Family (WhatsApp)"}
+                        </span>
+                      </button>
+                      {!emergencyContact && (
+                        <p className="text-center text-[11px] text-[var(--ink-muted)]">
+                          <Link href="/profile" onClick={onClose} className="underline hover:text-[var(--accent)]">
+                            Save a parent&apos;s WhatsApp in Profile
+                          </Link>{" "}
+                          for 1-tap sending.
+                        </p>
+                      )}
+                    </div>
                   )}
                 </>
               )}
@@ -1093,22 +1151,30 @@ function RideDetailBody({
               )}
             </div>
 
-            {/* Clean Share & Invite row */}
+            {/* Clean Calendar, Share & Invite row */}
             {isActive && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={handleAddToCalendar}
+                  title="Adds T-3h confirmation & T-45m pickup alarms"
+                  className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                >
+                  {calendarSaved ? "Saved ✓" : "📅 Calendar"}
+                </button>
                 <button
                   type="button"
                   onClick={handleShareWhatsApp}
-                  className="h-10 rounded-xl bg-[var(--success-soft)] px-3 text-xs font-semibold text-[var(--success)] transition hover:opacity-90"
+                  className="h-10 rounded-xl bg-[var(--success-soft)] px-2 text-xs font-semibold text-[var(--success)] transition hover:opacity-90"
                 >
-                  WhatsApp invite
+                  WhatsApp
                 </button>
                 <button
                   type="button"
                   onClick={handleCopyLink}
-                  className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--ink)]"
+                  className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2 text-xs font-semibold text-[var(--ink)]"
                 >
-                  {copied ? "Link copied ✓" : "Copy ride link"}
+                  {copied ? "Copied ✓" : "Copy link"}
                 </button>
               </div>
             )}

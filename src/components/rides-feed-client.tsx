@@ -88,6 +88,7 @@ export function RidesFeedClient({
   // Mobile ergonomics: collapse advanced route/date/time filters on phones by default
   const [filtersOpen, setFiltersOpen] = useState<boolean>(false);
   const [mobileLayout, setMobileLayout] = useState<"grid" | "list">("grid");
+  const [sortBy, setSortBy] = useState<"soonest" | "cheapest">("soonest");
 
   // Modals
   const [selectedRideId, setSelectedRideId] = useState<string | null>(initialSelectedRideId ?? null);
@@ -111,7 +112,7 @@ export function RidesFeedClient({
 
     const q = queryFilter.trim().toLowerCase();
 
-    return rides.filter((r) => {
+    const matched = rides.filter((r) => {
       if (herMode && !(r.women_only && r.all_members_female)) return false;
       if (fromFilter && !matchesPlace(r.from_place, fromFilter, placesById)) return false;
       if (toFilter && !matchesPlace(r.to_place, toFilter, placesById)) return false;
@@ -145,7 +146,18 @@ export function RidesFeedClient({
 
       return true;
     });
-  }, [rides, placesById, herMode, fromFilter, toFilter, queryFilter, dateFilter, timeFilter, onlyOpen]);
+
+    if (sortBy === "cheapest") {
+      return [...matched].sort((a, b) => {
+        const shareA = a.i_am_member ? a.share_now : a.share_if_join;
+        const shareB = b.i_am_member ? b.share_now : b.share_if_join;
+        if (shareA !== shareB) return shareA - shareB;
+        return new Date(a.depart_at).getTime() - new Date(b.depart_at).getTime();
+      });
+    }
+
+    return matched;
+  }, [rides, placesById, herMode, fromFilter, toFilter, queryFilter, dateFilter, timeFilter, onlyOpen, sortBy]);
 
   const advancedFilterCount =
     (fromFilter ? 1 : 0) + (toFilter ? 1 : 0) + (dateFilter ? 1 : 0) + (timeFilter ? 1 : 0);
@@ -341,8 +353,45 @@ export function RidesFeedClient({
         {/* Row 2: Route, Date & Time filters — collapsed by default on phones, always visible on desktop */}
         <div
           id="route-time-filters"
-          className={`${filtersOpen ? "mt-3 block" : "hidden md:mt-3 md:block"}`}
+          className={`${filtersOpen ? "mt-3 space-y-2.5" : "hidden md:mt-3 md:block md:space-y-2.5"}`}
         >
+          {/* 1-tap popular Visakhapatnam route shortcuts */}
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
+            <span className="shrink-0 text-[11px] font-semibold text-[var(--ink-muted)]">
+              Popular:
+            </span>
+            {[
+              { label: "GITAM → Airport", from: "campus", to: "vtz-airport" },
+              { label: "GITAM → Station", from: "campus", to: "vskp-station" },
+              { label: "Airport → GITAM", from: "vtz-airport", to: "campus" },
+            ].map((preset) => {
+              const active = fromFilter === preset.from && toFilter === preset.to;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    if (active) {
+                      setFromFilter("");
+                      setToFilter("");
+                    } else {
+                      setFromFilter(preset.from);
+                      setToFilter(preset.to);
+                    }
+                  }}
+                  className={`h-8 shrink-0 rounded-full border px-3 text-xs font-semibold transition ${
+                    active
+                      ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                      : "border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--accent)]"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="grid gap-2.5 md:grid-cols-[1fr_auto_1fr_1fr_1fr]">
             {/* From + Swap on mobile */}
             <div className="flex items-center gap-2 md:contents">
@@ -552,38 +601,67 @@ export function RidesFeedClient({
         </div>
       )}
 
-      {/* Compact results bar + phone Grid/List density switcher */}
+      {/* Compact results bar: count + Sort (Soonest / Cheapest) + phone Grid/List switcher */}
       {filteredRides.length > 0 && (
-        <div className="flex items-center justify-between gap-2 px-0.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
           <p className="text-xs font-semibold text-[var(--ink-muted)]">
             {filteredRides.length} {hasFilters ? "matching " : ""}ride{filteredRides.length === 1 ? "" : "s"}
           </p>
 
-          <div
-            role="group"
-            aria-label="Card layout"
-            className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5 md:hidden"
-          >
-            <button
-              type="button"
-              aria-pressed={mobileLayout === "grid"}
-              onClick={() => setMobileLayout("grid")}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                mobileLayout === "grid" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
-              }`}
+          <div className="flex items-center gap-2">
+            <div
+              role="group"
+              aria-label="Sort rides"
+              className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5"
             >
-              Grid
-            </button>
-            <button
-              type="button"
-              aria-pressed={mobileLayout === "list"}
-              onClick={() => setMobileLayout("list")}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                mobileLayout === "list" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
-              }`}
+              <button
+                type="button"
+                aria-pressed={sortBy === "soonest"}
+                onClick={() => setSortBy("soonest")}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  sortBy === "soonest" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+                }`}
+              >
+                Soonest
+              </button>
+              <button
+                type="button"
+                aria-pressed={sortBy === "cheapest"}
+                onClick={() => setSortBy("cheapest")}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  sortBy === "cheapest" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+                }`}
+              >
+                Cheapest
+              </button>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Card layout"
+              className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5 md:hidden"
             >
-              List
-            </button>
+              <button
+                type="button"
+                aria-pressed={mobileLayout === "grid"}
+                onClick={() => setMobileLayout("grid")}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  mobileLayout === "grid" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+                }`}
+              >
+                Grid
+              </button>
+              <button
+                type="button"
+                aria-pressed={mobileLayout === "list"}
+                onClick={() => setMobileLayout("list")}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  mobileLayout === "list" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+                }`}
+              >
+                List
+              </button>
+            </div>
           </div>
         </div>
       )}
