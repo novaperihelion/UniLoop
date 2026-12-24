@@ -35,6 +35,7 @@ const migrations = [
   "0009_supabase_chat_realtime.sql",
   "0010_place_kind_city.sql",
   "0011_vizag_and_custom_places.sql",
+  "0012_waitlist_and_demo_tools.sql",
 ];
 
 try {

@@ -36,6 +36,7 @@ export async function createTestDb() {
     "0008_ride_chat.sql",
     "0010_place_kind_city.sql",
     "0011_vizag_and_custom_places.sql",
+    "0012_waitlist_and_demo_tools.sql",
   ]) {
     await db.exec(readFileSync(join(__dirname, "..", "supabase", "migrations", file), "utf8"));
   }

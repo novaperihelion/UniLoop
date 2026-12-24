@@ -13,6 +13,11 @@ export const metadata: Metadata = {
   title: "UniLoop — Campus Cab Pooling",
   description: "Find college students heading to the airport or railway station at the same time and split the cab fare.",
   manifest: "/manifest.webmanifest",
+  openGraph: {
+    title: "UniLoop — Campus Cab Pooling",
+    description: "Split airport & station cabs with students from your college. Check live seats, fare split & co-rider chat.",
+    type: "website",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",

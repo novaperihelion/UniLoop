@@ -47,6 +47,8 @@ export interface Ride {
   women_only: boolean;
   all_members_female: boolean;
   i_am_member: boolean;
+  i_am_waitlisted: boolean;
+  waitlist_count: number;
 }
 
 /** One row of the my_ride_feed view (a ride I'm in). */

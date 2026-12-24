@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { createRideAction, getRouteEstimateAction } from "@/app/rides/actions";
@@ -8,14 +8,16 @@ import { BottomSheet } from "@/components/bottom-sheet";
 import { ExternalRideLinksBar } from "@/components/external-ride-links";
 import { LocationAutocompleteInput } from "@/components/location-autocomplete-input";
 import { rupees, shareFor, suggestedFare } from "@/lib/fare";
+import { findSimilarOpenRides } from "@/lib/places-match";
 import { formatDurationMin, type RouteEstimate } from "@/lib/routes";
-import { suggestedDeparture } from "@/lib/time";
-import type { Place } from "@/lib/types";
+import { formatTime, istInputToISO, suggestedDeparture } from "@/lib/time";
+import type { Place, Ride } from "@/lib/types";
 
 interface CreateRideSheetProps {
   open: boolean;
   onClose: () => void;
   places: Place[];
+  existingRides?: Ride[];
   canUseHer?: boolean;
   defaultWomenOnly?: boolean;
   defaultFrom?: string;
@@ -23,12 +25,14 @@ interface CreateRideSheetProps {
   defaultDate?: string;
   defaultTime?: string;
   onCreated?: (rideId: string) => void;
+  onSelectExistingRide?: (rideId: string) => void;
 }
 
 export function CreateRideSheet({
   open,
   onClose,
   places,
+  existingRides = [],
   canUseHer = false,
   defaultWomenOnly = false,
   defaultFrom,
@@ -36,6 +40,7 @@ export function CreateRideSheet({
   defaultDate,
   defaultTime,
   onCreated,
+  onSelectExistingRide,
 }: CreateRideSheetProps) {
   const router = useRouter();
   const initialSlot = suggestedDeparture(90);
@@ -70,6 +75,29 @@ export function CreateRideSheet({
   const toObj = places.find((p) => p.id === toPlace);
   const trimmedFrom = fromPlace.trim();
   const trimmedTo = toPlace.trim();
+
+  const placesById = useMemo(
+    () => Object.fromEntries(places.map((p) => [p.id, p])),
+    [places],
+  );
+
+  // Detect existing OPEN rides on a similar route within ±60 min to prevent fragmented duplicates
+  const similarRides = useMemo(() => {
+    if (!date || !time || trimmedFrom.length < 2 || trimmedTo.length < 2) return [];
+    let iso: string;
+    try {
+      iso = istInputToISO(date, time);
+    } catch {
+      return [];
+    }
+    return findSimilarOpenRides(existingRides, {
+      fromPlace: trimmedFrom,
+      toPlace: trimmedTo,
+      departAtIso: iso,
+      womenOnly: canUseHer && womenOnly,
+      placesById,
+    });
+  }, [existingRides, trimmedFrom, trimmedTo, date, time, canUseHer, womenOnly, placesById]);
 
   useEffect(() => {
     if (
@@ -392,6 +420,46 @@ export function CreateRideSheet({
             className="mt-1 w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5 text-sm outline-none focus:border-[var(--accent)]"
           />
         </div>
+
+        {/* Duplicate-ride detector banner */}
+        {similarRides.length > 0 && (
+          <div className="rounded-2xl border border-[var(--warning)]/35 bg-[var(--warning-soft)] p-3.5">
+            <p className="text-xs font-bold text-[var(--warning)]">
+              {similarRides.length === 1
+                ? "A similar ride already leaves within 60 minutes!"
+                : `${similarRides.length} similar rides already leave within 60 minutes!`}
+            </p>
+            <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+              Joining an existing cab cuts everyone&apos;s fare instead of splitting into separate rides:
+            </p>
+            <div className="mt-2 space-y-1.5">
+              {similarRides.map((r) => (
+                <div
+                  key={r.id}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-[var(--surface)] px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-[var(--ink)]">
+                      {formatTime(r.depart_at)} · {r.seats_left} seat{r.seats_left === 1 ? "" : "s"} left · ~{rupees(r.share_if_join)}/head
+                    </p>
+                    <p className="truncate text-[10px] text-[var(--ink-muted)]">
+                      {placesById[r.from_place]?.short_name ?? r.from_place} → {placesById[r.to_place]?.short_name ?? r.to_place}
+                    </p>
+                  </div>
+                  {onSelectExistingRide && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectExistingRide(r.id)}
+                      className="shrink-0 rounded-lg bg-[var(--accent)] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[var(--accent-hover)]"
+                    >
+                      View &amp; join
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {error && (
           <div role="alert" className="rounded-2xl bg-[var(--danger-soft)] px-4 py-3 text-xs font-medium text-[var(--danger)]">

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { emailAllowed, normalisePhone, shareFor } from "@/lib/fare";
+import { findSimilarOpenRides, matchesPlace } from "@/lib/places-match";
 import { buildExternalRideLinks, calculateSmartFare, formatDurationMin, getPlaceAddress } from "@/lib/routes";
 import { formatDay, formatTime, istDate, istInputToISO, relativeFromNow } from "@/lib/time";
+import type { Place, Ride } from "@/lib/types";
 
 describe("time helpers (IST)", () => {
   it("converts IST input to UTC", () => {
@@ -94,5 +96,58 @@ describe("route smart fare and external deep links", () => {
     expect(links.uberUrl).toContain("m.uber.com/ul/");
     expect(links.uberUrl).toContain("17.7212");
     expect(links.rapidoUrl).toContain("rapido.bike");
+  });
+});
+
+describe("smart place matching and duplicate ride detection", () => {
+  const placesById: Record<string, Place> = {
+    campus: { id: "campus", name: "GITAM Campus, Rushikonda", short_name: "GITAM Rushikonda", kind: "CAMPUS", sort_order: 1 },
+    "vtz-airport": { id: "vtz-airport", name: "Visakhapatnam Intl Airport (VTZ)", short_name: "Airport (VTZ)", kind: "AIRPORT", sort_order: 2 },
+  };
+
+  it("matches Google Places predictions against preset campus & airport hubs", () => {
+    expect(matchesPlace("GITAM, Gandhi Nagar, Rushikonda", "campus", placesById)).toBe(true);
+    expect(matchesPlace("Visakhapatnam International Airport", "vtz-airport", placesById)).toBe(true);
+    expect(matchesPlace("NAD Flyover", "NAD Junction", placesById)).toBe(true);
+    expect(matchesPlace("MVP Colony", "vtz-airport", placesById)).toBe(false);
+  });
+
+  it("finds similar OPEN rides within 60 minutes to prevent duplicate posts", () => {
+    const baseMs = new Date("2026-12-25T10:00:00.000Z").getTime();
+    const makeRide = (id: string, offsetMin: number, status: Ride["status"] = "OPEN"): Ride => ({
+      id,
+      from_place: "GITAM, Gandhi Nagar, Rushikonda",
+      to_place: "vtz-airport",
+      depart_at: new Date(baseMs + offsetMin * 60_000).toISOString(),
+      seats_total: 4,
+      member_count: status === "FULL" ? 4 : 2,
+      seats_left: status === "FULL" ? 0 : 2,
+      est_fare: 650,
+      share_now: 325,
+      share_if_join: 217,
+      status,
+      note: null,
+      creator_id: "u1",
+      creator_name: "Rohan",
+      creator_no_shows: 0,
+      time_version: 1,
+      created_at: new Date(baseMs).toISOString(),
+      women_only: false,
+      all_members_female: false,
+      i_am_member: false,
+      i_am_waitlisted: false,
+      waitlist_count: 0,
+    });
+
+    const matches = findSimilarOpenRides(
+      [makeRide("close", 25), makeRide("far", 120), makeRide("full", 10, "FULL")],
+      {
+        fromPlace: "campus",
+        toPlace: "Visakhapatnam International Airport",
+        departAtIso: new Date(baseMs).toISOString(),
+        placesById,
+      },
+    );
+    expect(matches.map((m) => m.id)).toEqual(["close"]);
   });
 });

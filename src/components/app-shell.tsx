@@ -23,7 +23,7 @@ export function AppShell({ profile, initialUnread, children }: AppShellProps) {
   const pathname = usePathname();
   const [extraUnread, setExtraUnread] = useState(0);
 
-  // Live unread badge via Supabase Realtime on notifications.
+  // Live unread badge + optional browser alerts via Supabase Realtime on notifications.
   useEffect(() => {
     const supabase = getSupabase();
     const channel = supabase
@@ -36,8 +36,26 @@ export function AppShell({ profile, initialUnread, children }: AppShellProps) {
           table: "notifications",
           filter: `user_id=eq.${profile.id}`,
         },
-        () => {
+        (payload) => {
           setExtraUnread((n) => n + 1);
+          try {
+            if (
+              typeof window !== "undefined" &&
+              "Notification" in window &&
+              Notification.permission === "granted" &&
+              localStorage.getItem("uniloop-browser-alerts") !== "off"
+            ) {
+              const row = payload.new as { title?: string; body?: string };
+              if (row?.title) {
+                new Notification(row.title, {
+                  body: row.body ?? "",
+                  icon: "/icon",
+                });
+              }
+            }
+          } catch {
+            // Browser notifications not supported in this context; ignore safely.
+          }
         },
       )
       .subscribe();

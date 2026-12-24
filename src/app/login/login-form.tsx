@@ -49,7 +49,7 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
     });
   }
 
-  function handleDemo(kind: "student" | "admin") {
+  function handleDemo(kind: "student" | "student2" | "admin") {
     setError(null);
     setInfo(null);
     startTransition(async () => {
@@ -177,9 +177,9 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
             Judge / Demo preview
           </p>
           <p className="mt-1 text-xs text-[var(--ink-muted)]">
-            Try the full app with isolated sample data — no college email needed.
+            Try the full app with isolated sample data — use Asha &amp; Kabir in two tabs to test live chat, HER Mode &amp; last-seat locking.
           </p>
-          <div className="mt-3 grid grid-cols-2 gap-2.5">
+          <div className="mt-3 grid grid-cols-2 gap-2">
             <motion.button
               type="button"
               disabled={pending}
@@ -187,18 +187,27 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
               onClick={() => handleDemo("student")}
               className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)] disabled:opacity-60"
             >
-              Demo Student
+              Asha (HER)
             </motion.button>
             <motion.button
               type="button"
               disabled={pending}
               whileTap={{ scale: 0.98 }}
-              onClick={() => handleDemo("admin")}
+              onClick={() => handleDemo("student2")}
               className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)] disabled:opacity-60"
             >
-              Demo Admin
+              Kabir (Student 2)
             </motion.button>
           </div>
+          <motion.button
+            type="button"
+            disabled={pending}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => handleDemo("admin")}
+            className="mt-2 h-10 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--ink-muted)] transition hover:border-[var(--accent)] hover:text-[var(--ink)] disabled:opacity-60"
+          >
+            Demo Admin (Moderation &amp; Job Simulator)
+          </motion.button>
         </div>
       )}
     </div>

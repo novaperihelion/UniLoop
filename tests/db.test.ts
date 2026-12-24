@@ -418,6 +418,60 @@ describe("ride group chat", () => {
   });
 });
 
+describe("waitlist and demo admin tools", () => {
+  it("waitlists a FULL ride and alerts the waitlisted user when a seat opens", async () => {
+    const owner = await t.makeUser("WL Owner", { gender: "female" });
+    const rider = await t.makeUser("WL Rider", { gender: "female" });
+    const waiter = await t.makeUser("WL Waiter", { gender: "female" });
+    const male = await t.makeUser("WL Male", { gender: "male" });
+
+    // Create a 2-seat HER ride and fill it
+    const [herRide] = await t.as<{ id: string }>(
+      owner.id,
+      "select * from create_ride('campus', 'vtz-airport', now() + interval '10 hours', 2, 650, null, true)",
+    );
+    await t.as(rider.id, "select join_ride($1)", [herRide.id]);
+    expect((await ride(herRide.id)).status).toBe("FULL");
+
+    // Male cannot waitlist a HER ride
+    await expect(t.as(male.id, "select join_waitlist($1)", [herRide.id])).rejects.toThrow(/women-only/);
+
+    // Female joins waitlist
+    await t.as(waiter.id, "select join_waitlist($1)", [herRide.id]);
+    const [feedBefore] = await t.as<{ i_am_waitlisted: boolean; waitlist_count: number }>(
+      waiter.id,
+      "select i_am_waitlisted, waitlist_count from ride_feed where id = $1",
+      [herRide.id],
+    );
+    expect(feedBefore.i_am_waitlisted).toBe(true);
+    expect(feedBefore.waitlist_count).toBe(1);
+
+    // Rider leaves -> ride re-opens -> waitlisted user gets WAITLIST_OPEN alert
+    await t.as(rider.id, "select leave_ride($1)", [herRide.id]);
+    const alerts = await t.admin(
+      "select kind from notifications where user_id = $1 and ride_id = $2",
+      [waiter.id, herRide.id],
+    );
+    expect(alerts.map((a) => a.kind)).toContain("WAITLIST_OPEN");
+
+    // Waiter joins -> automatically cleared from waitlist
+    await t.as(waiter.id, "select join_ride($1)", [herRide.id]);
+    const [feedAfter] = await t.as<{ i_am_waitlisted: boolean; waitlist_count: number }>(
+      waiter.id,
+      "select i_am_waitlisted, waitlist_count from ride_feed where id = $1",
+      [herRide.id],
+    );
+    expect(feedAfter.i_am_waitlisted).toBe(false);
+    expect(feedAfter.waitlist_count).toBe(0);
+  });
+
+  it("demo admin tools are blocked for real campus admins", async () => {
+    const realAdmin = await t.makeUser("Real Admin", { admin: true, demo: false });
+    await expect(t.as(realAdmin.id, "select admin_run_demo_jobs(true)")).rejects.toThrow(/Demo Admin/);
+    await expect(t.as(realAdmin.id, "select admin_reset_demo_world()")).rejects.toThrow(/Demo Admin/);
+  });
+});
+
 describe("demo seed", () => {
   it("reseed_demo_data builds a demo world", async () => {
     for (const name of ["asha", "rohan", "priya", "kabir", "meera", "arjun", "admin"]) {

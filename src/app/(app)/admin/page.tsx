@@ -24,6 +24,7 @@ export default async function AdminPage() {
   return (
     <AdminClient
       currentUserId={profile.id}
+      isDemo={profile.is_demo}
       reports={(reports as AdminReportRow[]) ?? []}
       rides={(rides as Ride[]) ?? []}
       users={(users as AdminUserRow[]) ?? []}

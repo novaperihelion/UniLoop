@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import {
   adminCancelRideAction,
+  adminResetDemoWorldAction,
   adminResolveReportAction,
+  adminRunDemoJobsAction,
   adminSetBlockedAction,
 } from "@/app/admin/actions";
 import { rupees } from "@/lib/fare";
@@ -43,13 +45,14 @@ export interface AdminUserRow {
 
 interface AdminClientProps {
   currentUserId: string;
+  isDemo: boolean;
   reports: AdminReportRow[];
   rides: Ride[];
   users: AdminUserRow[];
   places: Place[];
 }
 
-export function AdminClient({ currentUserId, reports, rides, users, places }: AdminClientProps) {
+export function AdminClient({ currentUserId, isDemo, reports, rides, users, places }: AdminClientProps) {
   const router = useRouter();
   const [tab, setTab] = useState<"reports" | "rides" | "users">("reports");
   const [userSearch, setUserSearch] = useState("");
@@ -137,6 +140,38 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
     });
   }
 
+  function runDemoJobs(simulateRelease: boolean) {
+    setError(null);
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await adminRunDemoJobsAction(simulateRelease);
+      if (!res.ok || !res.summary) {
+        setError(res.error ?? "Could not run ride job.");
+        return;
+      }
+      const { asked, released, completed } = res.summary;
+      setFeedback(
+        `${simulateRelease ? "Simulated T-2h release" : "Ran ride jobs"}: ${asked} confirm prompt(s), ${released} unconfirmed seat(s) released, ${completed} ride(s) completed.`,
+      );
+      router.refresh();
+    });
+  }
+
+  function resetDemoWorld() {
+    if (!window.confirm("Reset all demo rides, chat messages, and reports back to fresh sample data?")) return;
+    setError(null);
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await adminResetDemoWorldAction();
+      if (!res.ok) {
+        setError(res.error ?? "Could not reset demo world.");
+        return;
+      }
+      setFeedback("Demo world reset to fresh Visakhapatnam sample data!");
+      router.refresh();
+    });
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -187,6 +222,48 @@ export function AdminClient({ currentUserId, reports, rides, users, places }: Ad
         <div role="alert" className="rounded-2xl bg-[var(--danger-soft)] px-4 py-3 text-xs font-semibold text-[var(--danger)]">
           {error}
         </div>
+      )}
+
+      {/* Demo-only Controls for Live Walkthroughs & Judges */}
+      {isDemo && (
+        <section className="card-shadow rounded-[24px] border border-[var(--accent)]/30 bg-[var(--surface)] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                Demo Controls (Judges &amp; Live Walkthrough)
+              </p>
+              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+                Trigger the T-3h/T-2h pg_cron seat-release job live without waiting 3 hours, or reset sample data.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => runDemoJobs(false)}
+                className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-50"
+              >
+                Run cron now
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => runDemoJobs(true)}
+                className="h-9 rounded-xl bg-[var(--accent)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
+              >
+                Simulate T-2h release
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={resetDemoWorld}
+                className="h-9 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)] disabled:opacity-50"
+              >
+                Reset demo
+              </button>
+            </div>
+          </div>
+        </section>
       )}
 
       {/* REPORTS TAB */}

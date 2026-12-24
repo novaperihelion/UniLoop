@@ -7,6 +7,7 @@ import { CreateRideSheet } from "@/components/create-ride-sheet";
 import { ReportMemberSheet } from "@/components/report-member-sheet";
 import { RideCard } from "@/components/ride-card";
 import { RideDetailSheet } from "@/components/ride-detail-sheet";
+import { matchesPlace } from "@/lib/places-match";
 import { routeKey, type RouteEstimate } from "@/lib/routes";
 import { getSupabase } from "@/lib/supabase/client";
 import { istDate, istInputToISO } from "@/lib/time";
@@ -90,8 +91,8 @@ export function RidesFeedClient({
 
     return rides.filter((r) => {
       if (herMode && !(r.women_only && r.all_members_female)) return false;
-      if (fromFilter && r.from_place !== fromFilter) return false;
-      if (toFilter && r.to_place !== toFilter) return false;
+      if (fromFilter && !matchesPlace(r.from_place, fromFilter, placesById)) return false;
+      if (toFilter && !matchesPlace(r.to_place, toFilter, placesById)) return false;
       if (onlyOpen && (r.status !== "OPEN" || r.seats_left <= 0)) return false;
 
       if (q) {
@@ -357,6 +358,7 @@ export function RidesFeedClient({
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         places={places}
+        existingRides={rides}
         canUseHer={isFemale}
         defaultWomenOnly={herMode}
         defaultFrom={fromFilter || undefined}
@@ -364,6 +366,10 @@ export function RidesFeedClient({
         defaultDate={dateFilter || undefined}
         defaultTime={timeFilter || undefined}
         onCreated={(id) => setSelectedRideId(id)}
+        onSelectExistingRide={(id) => {
+          setCreateOpen(false);
+          setSelectedRideId(id);
+        }}
       />
 
       <RideDetailSheet

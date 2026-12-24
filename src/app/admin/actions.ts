@@ -62,3 +62,32 @@ export async function adminSetBlockedAction(userId: string, blocked: boolean) {
   revalidatePath("/");
   return { ok: true };
 }
+
+export async function adminRunDemoJobsAction(simulateRelease: boolean) {
+  const supabase = await createSupabaseServer();
+  const { data, error } = await supabase.rpc("admin_run_demo_jobs", {
+    p_simulate_release: simulateRelease,
+  });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/admin");
+  revalidatePath("/");
+  revalidatePath("/my-rides");
+  revalidatePath("/alerts");
+  return {
+    ok: true,
+    summary: data as { completed: number; asked: number; released: number },
+  };
+}
+
+export async function adminResetDemoWorldAction() {
+  const supabase = await createSupabaseServer();
+  const { error } = await supabase.rpc("admin_reset_demo_world");
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/admin");
+  revalidatePath("/");
+  revalidatePath("/my-rides");
+  revalidatePath("/alerts");
+  return { ok: true };
+}

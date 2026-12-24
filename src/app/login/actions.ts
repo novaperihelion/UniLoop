@@ -55,13 +55,18 @@ export async function verifyOtpAction(emailRaw: string, codeRaw: string): Promis
   return { ok: true };
 }
 
-export async function demoLoginAction(kind: "student" | "admin"): Promise<AuthActionResult> {
+export async function demoLoginAction(kind: "student" | "student2" | "admin"): Promise<AuthActionResult> {
   const password = demoPassword();
   if (!password) {
     return { ok: false, error: "Demo login is not configured on this server (missing DEMO_PASSWORD)." };
   }
 
-  const email = kind === "admin" ? "admin@demo.example.com" : "asha@demo.example.com";
+  const email =
+    kind === "admin"
+      ? "admin@demo.example.com"
+      : kind === "student2"
+        ? "kabir@demo.example.com"
+        : "asha@demo.example.com";
   const supabase = await createSupabaseServer();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
 

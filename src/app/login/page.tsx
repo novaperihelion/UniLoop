@@ -10,7 +10,7 @@ export default async function LoginPage({
 }) {
   const profile = await getCurrentProfile();
   if (profile) {
-    if (!profile.full_name || !profile.phone) redirect("/onboarding");
+    if (!profile.full_name || !profile.phone || !profile.gender) redirect("/onboarding");
     redirect("/");
   }
 

@@ -10,7 +10,9 @@ import {
   getRideMembersAction,
   getRideMessagesAction,
   joinRideAction,
+  joinWaitlistAction,
   leaveRideAction,
+  leaveWaitlistAction,
   updateRideFareAction,
   updateRideTimeAction,
 } from "@/app/rides/actions";
@@ -75,7 +77,9 @@ function RideDetailBody({
   const [messageCount, setMessageCount] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
   const [justJoined, setJustJoined] = useState(false);
+  const [waitlisted, setWaitlisted] = useState<boolean>(() => Boolean(ride.i_am_waitlisted));
   const [copied, setCopied] = useState(false);
+  const [splitCopied, setSplitCopied] = useState(false);
   const [editingTime, setEditingTime] = useState(false);
   const [newDate, setNewDate] = useState(() => istDate(ride.depart_at));
   const [newTime, setNewTime] = useState(() => istTime(ride.depart_at));
@@ -246,6 +250,52 @@ function RideDetailBody({
     } catch {
       setCopied(false);
     }
+  }
+
+  function handleShareWhatsApp() {
+    if (!ride) return;
+    const url = `${window.location.origin}/?ride=${ride.id}`;
+    const seatsMsg =
+      ride.seats_left > 0
+        ? `${ride.seats_left} seat${ride.seats_left === 1 ? "" : "s"} left (~${rupees(ride.share_if_join)}/head)`
+        : `currently full (join waitlist)`;
+    const text = [
+      `🚕 Cab pool on UniLoop${ride.women_only ? " (HER Women-Only)" : ""}`,
+      `${fromShort} → ${toShort}`,
+      `🕒 ${formatWhen(ride.depart_at)} (IST)`,
+      `💺 ${seatsMsg}`,
+      `Join here: ${url}`,
+    ].join("\n");
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+  }
+
+  async function handleCopySplit() {
+    if (!ride) return;
+    const perPerson = shareFor(ride.est_fare, displayMembersCount);
+    const summary = `UniLoop Cab Split · ${fromShort} → ${toShort} (${formatWhen(ride.depart_at)}) · Total ${rupees(ride.est_fare)} ÷ ${displayMembersCount} = ~${rupees(perPerson)}/person`;
+    try {
+      await navigator.clipboard.writeText(summary);
+      setSplitCopied(true);
+      setTimeout(() => setSplitCopied(false), 2200);
+    } catch {
+      setSplitCopied(false);
+    }
+  }
+
+  function handleToggleWaitlist() {
+    if (!ride) return;
+    setError(null);
+    startTransition(async () => {
+      const res = waitlisted
+        ? await leaveWaitlistAction(ride.id)
+        : await joinWaitlistAction(ride.id);
+      if (!res.ok) {
+        setError(res.error ?? "Could not update waitlist.");
+        return;
+      }
+      setWaitlisted((w) => !w);
+      router.refresh();
+    });
   }
 
   return (
@@ -460,15 +510,35 @@ function RideDetailBody({
 
         {/* Co-riders section (phone numbers only if member) */}
         <div>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold">Co-riders ({displayMembersCount})</h3>
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="text-xs font-semibold text-[var(--accent)] hover:underline"
-            >
-              {copied ? "Link copied!" : "Share ride link"}
-            </button>
+            <div className="flex items-center gap-2">
+              {isMember && (
+                <button
+                  type="button"
+                  onClick={handleCopySplit}
+                  className="rounded-lg bg-[var(--surface-muted)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)] hover:bg-[var(--border)]"
+                >
+                  {splitCopied ? "Split copied!" : "Copy UPI split"}
+                </button>
+              )}
+              {isActive && (
+                <button
+                  type="button"
+                  onClick={handleShareWhatsApp}
+                  className="rounded-lg bg-[var(--success-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--success)] hover:opacity-90"
+                >
+                  WhatsApp invite
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className="text-xs font-semibold text-[var(--accent)] hover:underline"
+              >
+                {copied ? "Copied!" : "Copy link"}
+              </button>
+            </div>
           </div>
 
           {!isMember ? (
@@ -647,19 +717,41 @@ function RideDetailBody({
         {isActive && (
           <div className="space-y-2.5 pt-1">
             {!isMember ? (
-              <motion.button
-                type="button"
-                disabled={pending || ride.status === "FULL" || ride.seats_left <= 0}
-                whileTap={{ scale: 0.98 }}
-                onClick={handleJoin}
-                className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
-              >
-                {pending
-                  ? "Joining…"
-                  : ride.status === "FULL" || ride.seats_left <= 0
-                    ? "Ride is full"
-                    : `Join ride (~${rupees(ride.share_if_join)}/head)`}
-              </motion.button>
+              ride.status === "FULL" || ride.seats_left <= 0 ? (
+                <div className="space-y-2">
+                  <motion.button
+                    type="button"
+                    disabled={pending}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={handleToggleWaitlist}
+                    className={`flex h-12 w-full items-center justify-center rounded-2xl text-sm font-semibold transition disabled:opacity-50 ${
+                      waitlisted
+                        ? "border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                        : "bg-[var(--ink)] text-white hover:opacity-90"
+                    }`}
+                  >
+                    {pending
+                      ? "Updating waitlist…"
+                      : waitlisted
+                        ? "On waitlist ✓ — Tap to leave"
+                        : "Ride full — Notify me if a seat opens"}
+                  </motion.button>
+                  <p className="text-center text-[11px] text-[var(--ink-muted)]">
+                    Unconfirmed seats are released automatically 2 hours before departure
+                    {ride.waitlist_count > 0 ? ` · ${ride.waitlist_count} waiting` : ""}.
+                  </p>
+                </div>
+              ) : (
+                <motion.button
+                  type="button"
+                  disabled={pending}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={handleJoin}
+                  className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                >
+                  {pending ? "Joining…" : `Join ride (~${rupees(ride.share_if_join)}/head)`}
+                </motion.button>
+              )
             ) : (
               <div className="space-y-2">
                 {isCreator && !editingTime && !editingFare && (

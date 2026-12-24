@@ -24,6 +24,10 @@ export function AlertsClient({
   const router = useRouter();
   const [realtimeItems, setRealtimeItems] = useState<AppNotification[]>([]);
   const [markedAllRead, setMarkedAllRead] = useState(false);
+  const [notifPerm, setNotifPerm] = useState<string>(() => {
+    if (typeof window === "undefined" || !("Notification" in window)) return "unsupported";
+    return Notification.permission;
+  });
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -102,6 +106,18 @@ export function AlertsClient({
     });
   }
 
+  async function handleEnableBrowserAlerts() {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    const perm = await Notification.requestPermission();
+    setNotifPerm(perm);
+    if (perm === "granted") {
+      try {
+        localStorage.setItem("uniloop-browser-alerts", "on");
+      } catch {}
+      setFeedback("Browser alerts enabled! You'll get notified of confirmations, open seats & chat even in another tab.");
+    }
+  }
+
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <div className="flex items-end justify-between gap-3">
@@ -112,16 +128,32 @@ export function AlertsClient({
           </p>
         </div>
 
-        {items.some((n) => !n.read_at) && (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={handleMarkAllRead}
-            className="text-xs font-semibold text-[var(--accent)] hover:underline"
-          >
-            Mark all read
-          </button>
-        )}
+        <div className="flex items-center gap-3">
+          {notifPerm === "default" && (
+            <button
+              type="button"
+              onClick={handleEnableBrowserAlerts}
+              className="rounded-full bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white"
+            >
+              Enable alerts
+            </button>
+          )}
+          {notifPerm === "granted" && (
+            <span className="rounded-full bg-[var(--success-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--success)]">
+              Alerts on
+            </span>
+          )}
+          {items.some((n) => !n.read_at) && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={handleMarkAllRead}
+              className="text-xs font-semibold text-[var(--accent)] hover:underline"
+            >
+              Mark all read
+            </button>
+          )}
+        </div>
       </div>
 
       {feedback && (

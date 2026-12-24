@@ -72,6 +72,26 @@ export async function leaveRideAction(rideId: string): Promise<ActionResult> {
   return { ok: true };
 }
 
+export async function joinWaitlistAction(rideId: string): Promise<ActionResult> {
+  const supabase = await createSupabaseServer();
+  const { error } = await supabase.rpc("join_waitlist", { p_ride: rideId });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/");
+  revalidatePath("/my-rides");
+  return { ok: true };
+}
+
+export async function leaveWaitlistAction(rideId: string): Promise<ActionResult> {
+  const supabase = await createSupabaseServer();
+  const { error } = await supabase.rpc("leave_waitlist", { p_ride: rideId });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/");
+  revalidatePath("/my-rides");
+  return { ok: true };
+}
+
 export async function updateRideTimeAction(rideId: string, date: string, time: string): Promise<ActionResult<Ride>> {
   let departAt: string;
   try {
