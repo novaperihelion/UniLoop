@@ -8,6 +8,7 @@ import {
   cancelRideAction,
   confirmSeatAction,
   getRideMembersAction,
+  getRideMessagesAction,
   joinRideAction,
   leaveRideAction,
   updateRideFareAction,
@@ -15,10 +16,11 @@ import {
 } from "@/app/rides/actions";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { ExternalRideLinksBar } from "@/components/external-ride-links";
+import { RideChat } from "@/components/ride-chat";
 import { rupees, shareFor } from "@/lib/fare";
 import { formatDurationMin, type RouteEstimate } from "@/lib/routes";
 import { formatWhen, istDate, istTime, minutesUntil, relativeFromNow } from "@/lib/time";
-import type { MyRide, Place, Ride, RideMember } from "@/lib/types";
+import type { MyRide, Place, Ride, RideMember, RideMessage } from "@/lib/types";
 
 interface RideDetailSheetProps {
   ride: Ride | MyRide | null;
@@ -67,7 +69,10 @@ function RideDetailBody({
   onReportMember,
 }: Omit<RideDetailSheetProps, "ride"> & { ride: Ride | MyRide }) {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<"details" | "chat">("details");
   const [members, setMembers] = useState<RideMember[] | null>(null);
+  const [messages, setMessages] = useState<RideMessage[] | null>(null);
+  const [messageCount, setMessageCount] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
   const [justJoined, setJustJoined] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -97,9 +102,12 @@ function RideDetailBody({
   useEffect(() => {
     if (!ride.i_am_member) return;
     let active = true;
-    getRideMembersAction(ride.id).then((res) => {
+    Promise.all([getRideMembersAction(ride.id), getRideMessagesAction(ride.id)]).then(([mRes, msgRes]) => {
       if (!active) return;
-      setMembers(res.ok && res.data ? res.data : []);
+      setMembers(mRes.ok && mRes.data ? mRes.data : []);
+      const list = msgRes.ok && msgRes.data ? msgRes.data : [];
+      setMessages(list);
+      setMessageCount(list.length);
     });
     return () => {
       active = false;
@@ -123,8 +131,15 @@ function RideDetailBody({
         return;
       }
       setJustJoined(true);
-      const mRes = await getRideMembersAction(ride.id);
+      const [mRes, msgRes] = await Promise.all([
+        getRideMembersAction(ride.id),
+        getRideMessagesAction(ride.id),
+      ]);
       if (mRes.ok && mRes.data) setMembers(mRes.data);
+      if (msgRes.ok && msgRes.data) {
+        setMessages(msgRes.data);
+        setMessageCount(msgRes.data.length);
+      }
       router.refresh();
     });
   }
@@ -241,6 +256,59 @@ function RideDetailBody({
       subtitle={`${formatWhen(ride.depart_at)} (${relativeFromNow(ride.depart_at)})`}
     >
       <div className="space-y-5">
+        {/* Member segmented tabs: Details vs Group Chat */}
+        {isMember && (
+          <div className="grid grid-cols-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab("details")}
+              className={`h-9 rounded-xl text-xs font-semibold transition ${
+                activeTab === "details" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+              }`}
+            >
+              Ride details
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("chat")}
+              className={`flex h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition ${
+                activeTab === "chat" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+              }`}
+            >
+              <span>Group chat</span>
+              {messageCount > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                    activeTab === "chat"
+                      ? "bg-white/20 text-white"
+                      : "bg-[var(--accent-soft)] text-[var(--accent)]"
+                  }`}
+                >
+                  {messageCount}
+                </span>
+              )}
+            </button>
+          </div>
+        )}
+
+        {isMember && activeTab === "chat" ? (
+          messages === null || members === null ? (
+            <div className="space-y-2.5">
+              <div className="h-36 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
+              <div className="h-11 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
+            </div>
+          ) : (
+            <RideChat
+              rideId={ride.id}
+              currentUserId={currentUserId}
+              members={members}
+              initialMessages={messages}
+              disabled={ride.status === "CANCELLED"}
+              onMessageCountChange={setMessageCount}
+            />
+          )
+        ) : (
+          <>
         {/* HER Mode (Women-only) badge */}
         {ride.women_only && (
           <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--her-border)] bg-[var(--her-soft)] px-4 py-3 text-[var(--her)]">
@@ -406,7 +474,7 @@ function RideDetailBody({
           {!isMember ? (
             <div className="mt-2 rounded-2xl border border-dashed border-[var(--border)] bg-[var(--bg)] p-4 text-center">
               <p className="text-xs font-medium text-[var(--ink-muted)]">
-                Posted by <strong className="text-[var(--ink)]">{ride.creator_name ?? "Student"}</strong>. Join this ride to see co-rider names and phone numbers.
+                Posted by <strong className="text-[var(--ink)]">{ride.creator_name ?? "Student"}</strong>. Join this ride to unlock co-rider phone numbers and the ride group chat.
               </p>
             </div>
           ) : loadingMembers ? (
@@ -649,6 +717,8 @@ function RideDetailBody({
               </div>
             )}
           </div>
+        )}
+          </>
         )}
       </div>
     </BottomSheet>

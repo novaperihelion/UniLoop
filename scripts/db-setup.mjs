@@ -31,6 +31,8 @@ const migrations = [
   "0005_supabase_rides_realtime.sql",
   "0006_her_mode.sql",
   "0007_her_hardening.sql",
+  "0008_ride_chat.sql",
+  "0009_supabase_chat_realtime.sql",
 ];
 
 try {

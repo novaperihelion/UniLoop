@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getLiveRouteEstimate, type RouteEstimateResult } from "@/lib/routes.server";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { istInputToISO } from "@/lib/time";
-import type { Place, Ride, RideMember } from "@/lib/types";
+import type { Place, Ride, RideMember, RideMessage } from "@/lib/types";
 
 export interface ActionResult<T = undefined> {
   ok: boolean;
@@ -137,6 +137,24 @@ export async function updateRideFareAction(rideId: string, fare: number): Promis
   revalidatePath("/");
   revalidatePath("/my-rides");
   return { ok: true, data: data as Ride };
+}
+
+export async function getRideMessagesAction(rideId: string): Promise<ActionResult<RideMessage[]>> {
+  const supabase = await createSupabaseServer();
+  const { data, error } = await supabase.rpc("get_ride_messages", { p_ride: rideId });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: (data as RideMessage[]) ?? [] };
+}
+
+export async function sendRideMessageAction(rideId: string, body: string): Promise<ActionResult<RideMessage>> {
+  const supabase = await createSupabaseServer();
+  const { data, error } = await supabase.rpc("send_ride_message", {
+    p_ride: rideId,
+    p_body: body,
+  });
+  if (error) return { ok: false, error: error.message };
+  const row = Array.isArray(data) ? data[0] : data;
+  return { ok: true, data: row as RideMessage };
 }
 
 export async function getRouteEstimateAction(input: {

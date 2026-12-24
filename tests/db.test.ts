@@ -364,6 +364,45 @@ describe("HER mode (women-only rides)", () => {
   });
 });
 
+describe("ride group chat", () => {
+  it("only members of the same ride can read and send messages, with throttled alerts", async () => {
+    const owner = await t.makeUser("Chat Owner");
+    const rider = await t.makeUser("Chat Rider");
+    const outsider = await t.makeUser("Chat Outsider");
+    const rideId = await t.makeRide(owner.id, 6200);
+    await t.as(rider.id, "select join_ride($1)", [rideId]);
+
+    // Outsider cannot read or send messages in this ride
+    await expect(t.as(outsider.id, "select * from get_ride_messages($1)", [rideId])).rejects.toThrow(/Join the ride/);
+    await expect(t.as(outsider.id, "select * from send_ride_message($1, 'hi')", [rideId])).rejects.toThrow(/Join the ride/);
+    expect(await t.as(outsider.id, "select * from ride_messages where ride_id = $1", [rideId])).toHaveLength(0);
+
+    // Members send messages about luggage
+    await t.as(owner.id, "select * from send_ride_message($1, 'I have 1 big suitcase, will it fit?')", [rideId]);
+    await t.as(owner.id, "select * from send_ride_message($1, 'Also a backpack')", [rideId]);
+    await t.as(rider.id, "select * from send_ride_message($1, 'Yes! Sedan boot is plenty.')", [rideId]);
+
+    const msgs = await t.as<{ body: string; sender_name: string }>(
+      rider.id,
+      "select * from get_ride_messages($1)",
+      [rideId],
+    );
+    expect(msgs).toHaveLength(3);
+    expect(msgs[0].body).toContain("suitcase");
+
+    // Two messages within 10 minutes only triggered 1 throttled notification to rider
+    const chatAlerts = await t.admin(
+      "select 1 from notifications where user_id = $1 and ride_id = $2 and kind = 'CHAT_MESSAGE'",
+      [rider.id, rideId],
+    );
+    expect(chatAlerts).toHaveLength(1);
+
+    // Cancelled ride blocks new chat messages
+    await t.as(owner.id, "select cancel_ride($1)", [rideId]);
+    await expect(t.as(owner.id, "select * from send_ride_message($1, 'hello?')", [rideId])).rejects.toThrow(/cancelled/);
+  });
+});
+
 describe("demo seed", () => {
   it("reseed_demo_data builds a demo world", async () => {
     for (const name of ["asha", "rohan", "priya", "kabir", "meera", "arjun", "admin"]) {

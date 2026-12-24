@@ -78,3 +78,12 @@ export interface AppNotification {
   read_at: string | null;
   created_at: string;
 }
+
+export interface RideMessage {
+  id: number;
+  ride_id: string;
+  user_id: string;
+  sender_name: string;
+  body: string;
+  created_at: string;
+}
