@@ -5,12 +5,11 @@ import { useRouter } from "next/navigation";
 import { createRideAction, getRouteEstimateAction } from "@/app/rides/actions";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { ExternalRideLinksBar } from "@/components/external-ride-links";
+import { LocationAutocompleteInput } from "@/components/location-autocomplete-input";
 import { rupees, shareFor, suggestedFare } from "@/lib/fare";
 import { formatDurationMin, type RouteEstimate } from "@/lib/routes";
 import { suggestedDeparture } from "@/lib/time";
 import type { Place } from "@/lib/types";
-
-const CUSTOM_OPTION = "__custom__";
 
 interface CreateRideSheetProps {
   open: boolean;
@@ -39,28 +38,27 @@ export function CreateRideSheet({
 }: CreateRideSheetProps) {
   const router = useRouter();
   const initialSlot = suggestedDeparture(90);
-  const presetIds = new Set(places.map((p) => p.id));
 
-  const initFromVal = defaultFrom || places[0]?.id || "campus";
-  const initToVal = defaultTo || places[1]?.id || "vtz-airport";
+  const initFromId = defaultFrom || places[0]?.id || "campus";
+  const initToId = defaultTo || places[1]?.id || "vtz-airport";
+  const initFromObj = places.find((p) => p.id === initFromId);
+  const initToObj = places.find((p) => p.id === initToId);
 
-  const [fromCustomMode, setFromCustomMode] = useState(
-    Boolean(defaultFrom && !presetIds.has(defaultFrom)),
-  );
-  const [toCustomMode, setToCustomMode] = useState(
-    Boolean(defaultTo && !presetIds.has(defaultTo)),
-  );
-  const [fromPlace, setFromPlace] = useState(initFromVal);
-  const [toPlace, setToPlace] = useState(initToVal);
+  // Stored value (preset ID like "campus" OR typed/predicted place name)
+  const [fromPlace, setFromPlace] = useState(initFromId);
+  const [toPlace, setToPlace] = useState(initToId);
+  // Display text shown directly inside the typing input
+  const [fromText, setFromText] = useState(initFromObj?.name ?? initFromId);
+  const [toText, setToText] = useState(initToObj?.name ?? initToId);
+  // Optional Google Place IDs for pinpoint Routes API accuracy
+  const [fromPlaceId, setFromPlaceId] = useState<string | undefined>(undefined);
+  const [toPlaceId, setToPlaceId] = useState<string | undefined>(undefined);
+
   const [date, setDate] = useState(defaultDate || initialSlot.date);
   const [time, setTime] = useState(defaultTime || initialSlot.time);
   const [seats, setSeats] = useState(4);
   const [womenOnly, setWomenOnly] = useState(Boolean(canUseHer && defaultWomenOnly));
-  const [fare, setFare] = useState(() => {
-    const f = places.find((p) => p.id === initFromVal);
-    const t = places.find((p) => p.id === initToVal);
-    return suggestedFare(f?.kind, t?.kind);
-  });
+  const [fare, setFare] = useState(() => suggestedFare(initFromObj?.kind, initToObj?.kind));
   const [fareEditedManually, setFareEditedManually] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -86,14 +84,21 @@ export function CreateRideSheet({
     ) {
       return;
     }
-    const reqKey = `${trimmedFrom}->${trimmedTo}|${date}|${time}`;
+    const reqKey = `${fromPlaceId || trimmedFrom}->${toPlaceId || trimmedTo}|${date}|${time}`;
     if (lastFetchedKey.current === reqKey) return;
     lastFetchedKey.current = reqKey;
 
     let active = true;
     const timer = setTimeout(() => {
       setLoadingRoute(true);
-      getRouteEstimateAction({ fromPlace: trimmedFrom, toPlace: trimmedTo, date, time }).then((res) => {
+      getRouteEstimateAction({
+        fromPlace: trimmedFrom,
+        toPlace: trimmedTo,
+        fromPlaceId,
+        toPlaceId,
+        date,
+        time,
+      }).then((res) => {
         if (!active) return;
         setLoadingRoute(false);
         if (res.ok) {
@@ -111,14 +116,16 @@ export function CreateRideSheet({
       active = false;
       clearTimeout(timer);
     };
-  }, [open, trimmedFrom, trimmedTo, date, time, fareEditedManually]);
+  }, [open, trimmedFrom, trimmedTo, fromPlaceId, toPlaceId, date, time, fareEditedManually]);
 
   function handleSwap() {
     setFareEditedManually(false);
     setFromPlace(toPlace);
     setToPlace(fromPlace);
-    setFromCustomMode(toCustomMode);
-    setToCustomMode(fromCustomMode);
+    setFromText(toText);
+    setToText(fromText);
+    setFromPlaceId(toPlaceId);
+    setToPlaceId(fromPlaceId);
   }
 
   function updateSuggestedFare(nextFrom: string, nextTo: string) {
@@ -169,73 +176,29 @@ export function CreateRideSheet({
       open={open}
       onClose={onClose}
       title="Post a ride"
-      subtitle="Pick a Visakhapatnam hub or type any custom pickup & drop location."
+      subtitle="Type any pickup & drop location — live place suggestions appear as you type."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Route: From & To (Preset OR Manual Custom Location) */}
+        {/* Direct-typing Pickup & Drop with live predicted locations */}
         <div className="space-y-3">
-          <div>
-            <div className="flex items-center justify-between">
-              <label htmlFor="create-from" className="text-xs font-semibold text-[var(--ink-muted)]">
-                Pickup location (From)
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  if (fromCustomMode) {
-                    const fallback = places[0]?.id || "campus";
-                    setFromCustomMode(false);
-                    setFromPlace(fallback);
-                    updateSuggestedFare(fallback, toPlace);
-                  } else {
-                    setFromCustomMode(true);
-                    setFromPlace("");
-                  }
-                }}
-                className="text-[11px] font-semibold text-[var(--accent-text)] hover:underline"
-              >
-                {fromCustomMode ? "Choose preset" : "✎ Type custom"}
-              </button>
-            </div>
-
-            {fromCustomMode ? (
-              <div className="input-glow mt-1">
-                <input
-                  id="create-from"
-                  type="text"
-                  required
-                  minLength={2}
-                  maxLength={120}
-                  value={fromPlace}
-                  onChange={(e) => setFromPlace(e.target.value)}
-                  placeholder="e.g. Rushikonda Beach, MVP Colony, Hostel Gate…"
-                  className="h-11 px-4 text-sm font-medium text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none"
-                />
-              </div>
-            ) : (
-              <select
-                id="create-from"
-                value={presetIds.has(fromPlace) ? fromPlace : CUSTOM_OPTION}
-                onChange={(e) => {
-                  if (e.target.value === CUSTOM_OPTION) {
-                    setFromCustomMode(true);
-                    setFromPlace("");
-                    return;
-                  }
-                  setFromPlace(e.target.value);
-                  updateSuggestedFare(e.target.value, toPlace);
-                }}
-                className="mt-1 h-12 w-full rounded-full border border-[var(--border)] bg-[var(--surface-solid)] px-4 text-sm font-medium text-[var(--ink)] outline-none focus:border-[var(--accent)]"
-              >
-                {places.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-                <option value={CUSTOM_OPTION}>✎ Enter custom pickup location…</option>
-              </select>
-            )}
-          </div>
+          <LocationAutocompleteInput
+            id="create-from"
+            label="Pickup location (From)"
+            placeholder="Type pickup (e.g. GITAM Backgate, Rushikonda, MVP Colony…)"
+            displayText={fromText}
+            places={places}
+            onChangeText={(text) => {
+              setFromText(text);
+              setFromPlace(text);
+              setFromPlaceId(undefined);
+            }}
+            onSelectPlace={({ storedValue, displayText, placeId }) => {
+              setFromPlace(storedValue);
+              setFromText(displayText);
+              setFromPlaceId(placeId);
+              updateSuggestedFare(storedValue, toPlace);
+            }}
+          />
 
           <div className="flex justify-center">
             <button
@@ -249,68 +212,24 @@ export function CreateRideSheet({
             </button>
           </div>
 
-          <div>
-            <div className="flex items-center justify-between">
-              <label htmlFor="create-to" className="text-xs font-semibold text-[var(--ink-muted)]">
-                Drop location (To)
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  if (toCustomMode) {
-                    const fallback = places[1]?.id || "vtz-airport";
-                    setToCustomMode(false);
-                    setToPlace(fallback);
-                    updateSuggestedFare(fromPlace, fallback);
-                  } else {
-                    setToCustomMode(true);
-                    setToPlace("");
-                  }
-                }}
-                className="text-[11px] font-semibold text-[var(--accent-text)] hover:underline"
-              >
-                {toCustomMode ? "Choose preset" : "✎ Type custom"}
-              </button>
-            </div>
-
-            {toCustomMode ? (
-              <div className="input-glow mt-1">
-                <input
-                  id="create-to"
-                  type="text"
-                  required
-                  minLength={2}
-                  maxLength={120}
-                  value={toPlace}
-                  onChange={(e) => setToPlace(e.target.value)}
-                  placeholder="e.g. NAD Junction, Siripuram, Gajuwaka…"
-                  className="h-11 px-4 text-sm font-medium text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none"
-                />
-              </div>
-            ) : (
-              <select
-                id="create-to"
-                value={presetIds.has(toPlace) ? toPlace : CUSTOM_OPTION}
-                onChange={(e) => {
-                  if (e.target.value === CUSTOM_OPTION) {
-                    setToCustomMode(true);
-                    setToPlace("");
-                    return;
-                  }
-                  setToPlace(e.target.value);
-                  updateSuggestedFare(fromPlace, e.target.value);
-                }}
-                className="mt-1 h-12 w-full rounded-full border border-[var(--border)] bg-[var(--surface-solid)] px-4 text-sm font-medium text-[var(--ink)] outline-none focus:border-[var(--accent)]"
-              >
-                {places.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-                <option value={CUSTOM_OPTION}>✎ Enter custom drop location…</option>
-              </select>
-            )}
-          </div>
+          <LocationAutocompleteInput
+            id="create-to"
+            label="Drop location (To)"
+            placeholder="Type destination (e.g. Vizag Airport, AAA Cinema, NAD…)"
+            displayText={toText}
+            places={places}
+            onChangeText={(text) => {
+              setToText(text);
+              setToPlace(text);
+              setToPlaceId(undefined);
+            }}
+            onSelectPlace={({ storedValue, displayText, placeId }) => {
+              setToPlace(storedValue);
+              setToText(displayText);
+              setToPlaceId(placeId);
+              updateSuggestedFare(fromPlace, storedValue);
+            }}
+          />
         </div>
 
         {/* Live Google Maps Distance, ETA & Smart Fare card (pulsing gradient glow while loading) */}

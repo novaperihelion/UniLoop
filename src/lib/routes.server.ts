@@ -1,9 +1,11 @@
-// Server-only Google Maps Platform Routes API (v2:computeRoutes) integration.
-// Official replacement for legacy Directions API & Distance Matrix API:
-// https://developers.google.com/maps/documentation/routes/compute_route_directions?utm_campaign=gmp_git_agentskills_v1
+// Server-only Google Maps Platform Routes API (v2:computeRoutes) and
+// Places API (New) Autocomplete (v1/places:autocomplete) integration.
+// Official docs:
+//   Routes API: https://developers.google.com/maps/documentation/routes/compute_route_directions?utm_campaign=gmp_git_agentskills_v1
+//   Places API (New): https://developers.google.com/maps/documentation/places/web-service/place-autocomplete?utm_campaign=gmp_git_agentskills_v1
 //
 // Runs strictly server-side (never in the browser) to protect the API key
-// and avoid CORS blocks on routes.googleapis.com.
+// and avoid CORS blocks on googleapis.com.
 
 import { googleMapsApiKey } from "@/lib/env";
 import {
@@ -16,18 +18,54 @@ import {
 import type { Place, Ride } from "@/lib/types";
 
 const ROUTES_ENDPOINT = "https://routes.googleapis.com/directions/v2:computeRoutes";
-const FIELD_MASK =
+const ROUTES_FIELD_MASK =
   "routes.distanceMeters,routes.duration,routes.staticDuration,routes.legs.startLocation,routes.legs.endLocation";
 
+const PLACES_AUTOCOMPLETE_ENDPOINT = "https://places.googleapis.com/v1/places:autocomplete";
+const PLACES_FIELD_MASK =
+  "suggestions.placePrediction.placeId,suggestions.placePrediction.text.text,suggestions.placePrediction.structuredFormat";
+
+// Visakhapatnam metropolitan search-bias center (viewport bias only, not a place coordinate)
+const VIZAG_BIAS_CENTER = { latitude: 17.75, longitude: 83.31 };
+const VIZAG_BIAS_RADIUS_METERS = 50000.0;
+
 const CACHE_TTL_MS = 5 * 60_000; // 5 minutes transient in-memory deduplication (never persisted to DB)
+const AUTOCOMPLETE_TTL_MS = 2 * 60_000;
 const ERROR_LATCH_MS = 5 * 60_000; // Guardrail: halt retries on 400 / 403 / 429
 
-type CacheEntry =
+type RouteCacheEntry =
   | { ok: true; estimate: RouteEstimate; expiresAt: number }
   | { ok: false; status: number; message: string; expiresAt: number };
 
-const memoryCache = new Map<string, CacheEntry>();
-const inFlight = new Map<string, Promise<RouteEstimateResult>>();
+const routeMemoryCache = new Map<string, RouteCacheEntry>();
+const routeInFlight = new Map<string, Promise<RouteEstimateResult>>();
+
+export interface PlacePrediction {
+  id: string;
+  placeId?: string;
+  mainText: string;
+  secondaryText: string;
+  fullText: string;
+  /** Value saved when the user taps this suggestion (<= 120 chars). */
+  value: string;
+}
+
+export type PlaceAutocompleteResult = {
+  ok: true;
+  provider: "google_maps" | "osm";
+  predictions: PlacePrediction[];
+} | {
+  ok: false;
+  error: string;
+  predictions: [];
+};
+
+type AutocompleteCacheEntry =
+  | { ok: true; provider: "google_maps" | "osm"; predictions: PlacePrediction[]; expiresAt: number }
+  | { ok: false; status: number; error: string; expiresAt: number };
+
+const autocompleteCache = new Map<string, AutocompleteCacheEntry>();
+const autocompleteInFlight = new Map<string, Promise<PlaceAutocompleteResult>>();
 
 export type RouteEstimateResult =
   | { ok: true; data: RouteEstimate }
@@ -39,14 +77,217 @@ function parseDurationSeconds(raw?: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+function compactPlaceValue(mainText: string, secondaryText: string): string {
+  const main = mainText.trim();
+  const sec = secondaryText
+    .replace(/,?\s*Andhra Pradesh,?\s*India$/i, "")
+    .replace(/,?\s*India$/i, "")
+    .trim();
+  const combined = sec && !main.toLowerCase().includes(sec.toLowerCase()) ? `${main}, ${sec}` : main;
+  return combined.slice(0, 120);
+}
+
+/**
+ * Live type-ahead location predictions biased to Visakhapatnam, India.
+ * Uses Google Places API (New) when GOOGLE_MAPS_API_KEY is configured, and
+ * falls back to OpenStreetMap Photon only when no Google key is present
+ * (never mixing Google and non-Google results).
+ */
+export async function suggestPlaces(input: {
+  query: string;
+  sessionToken?: string;
+}): Promise<PlaceAutocompleteResult> {
+  const q = input.query.trim();
+  if (q.length < 2) {
+    return { ok: true, provider: googleMapsApiKey() ? "google_maps" : "osm", predictions: [] };
+  }
+
+  const apiKey = googleMapsApiKey();
+  const cacheKey = `${apiKey ? "g" : "o"}:${q.toLowerCase()}`;
+  const now = Date.now();
+  const cached = autocompleteCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    return cached.ok
+      ? { ok: true, provider: cached.provider, predictions: cached.predictions }
+      : { ok: false, error: cached.error, predictions: [] };
+  }
+
+  const pending = autocompleteInFlight.get(cacheKey);
+  if (pending) return pending;
+
+  const promise = (async (): Promise<PlaceAutocompleteResult> => {
+    try {
+      if (apiKey) {
+        const body: Record<string, unknown> = {
+          input: q,
+          includedRegionCodes: ["in"],
+          regionCode: "in",
+          languageCode: "en",
+          locationBias: {
+            circle: {
+              center: VIZAG_BIAS_CENTER,
+              radius: VIZAG_BIAS_RADIUS_METERS,
+            },
+          },
+        };
+        if (input.sessionToken) {
+          body.sessionToken = input.sessionToken;
+        }
+
+        const res = await fetch(PLACES_AUTOCOMPLETE_ENDPOINT, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": apiKey,
+            "X-Goog-FieldMask": PLACES_FIELD_MASK,
+            "X-Goog-Maps-Solution-ID": "gmp_git_agentskills_v1",
+          },
+          body: JSON.stringify(body),
+          cache: "no-store",
+        });
+
+        if (!res.ok) {
+          const error =
+            res.status === 429
+              ? "Places search daily quota reached."
+              : res.status === 403
+                ? "Places API (New) is not enabled for this API key."
+                : `Places autocomplete error (${res.status}).`;
+
+          // Guardrail: never auto-retry 400 / 403 / 429 — latch failure for this query.
+          if (res.status === 400 || res.status === 403 || res.status === 429) {
+            autocompleteCache.set(cacheKey, {
+              ok: false,
+              status: res.status,
+              error,
+              expiresAt: Date.now() + ERROR_LATCH_MS,
+            });
+          }
+          return { ok: false, error, predictions: [] };
+        }
+
+        const json = (await res.json()) as {
+          suggestions?: Array<{
+            placePrediction?: {
+              placeId?: string;
+              text?: { text?: string };
+              structuredFormat?: {
+                mainText?: { text?: string };
+                secondaryText?: { text?: string };
+              };
+            };
+          }>;
+        };
+
+        const predictions: PlacePrediction[] = [];
+        for (const item of json.suggestions ?? []) {
+          const p = item.placePrediction;
+          if (!p?.placeId) continue;
+          const mainText = p.structuredFormat?.mainText?.text ?? p.text?.text ?? "";
+          const secondaryText = p.structuredFormat?.secondaryText?.text ?? "";
+          const fullText = p.text?.text ?? [mainText, secondaryText].filter(Boolean).join(", ");
+          if (!mainText) continue;
+          predictions.push({
+            id: p.placeId,
+            placeId: p.placeId,
+            mainText,
+            secondaryText,
+            fullText,
+            value: compactPlaceValue(mainText, secondaryText),
+          });
+        }
+
+        autocompleteCache.set(cacheKey, {
+          ok: true,
+          provider: "google_maps",
+          predictions,
+          expiresAt: Date.now() + AUTOCOMPLETE_TTL_MS,
+        });
+        return { ok: true, provider: "google_maps", predictions };
+      }
+
+      // Separate zero-key fallback (OpenStreetMap Photon, only when no Google Maps key is set)
+      const url = new URL("https://photon.komoot.io/api/");
+      url.searchParams.set("q", q);
+      url.searchParams.set("lat", String(VIZAG_BIAS_CENTER.latitude));
+      url.searchParams.set("lon", String(VIZAG_BIAS_CENTER.longitude));
+      url.searchParams.set("limit", "6");
+      url.searchParams.set("lang", "en");
+
+      const res = await fetch(url.toString(), {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        return { ok: false, error: "Location search unavailable right now.", predictions: [] };
+      }
+
+      const json = (await res.json()) as {
+        features?: Array<{
+          properties?: {
+            osm_id?: number;
+            name?: string;
+            street?: string;
+            district?: string;
+            locality?: string;
+            city?: string;
+            state?: string;
+            countrycode?: string;
+          };
+        }>;
+      };
+
+      const seen = new Set<string>();
+      const predictions: PlacePrediction[] = [];
+      for (const feat of json.features ?? []) {
+        const props = feat.properties;
+        if (!props?.name) continue;
+        if (props.countrycode && props.countrycode.toUpperCase() !== "IN") continue;
+        const mainText = props.name.trim();
+        const secondaryParts = [props.street, props.locality || props.district, props.city, props.state]
+          .filter((x): x is string => Boolean(x && x.trim() && x.trim().toLowerCase() !== mainText.toLowerCase()));
+        const secondaryText = Array.from(new Set(secondaryParts)).join(", ");
+        const fullText = [mainText, secondaryText].filter(Boolean).join(", ");
+        const dedupeKey = fullText.toLowerCase();
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
+        predictions.push({
+          id: `osm-${props.osm_id ?? predictions.length}-${dedupeKey}`,
+          mainText,
+          secondaryText,
+          fullText,
+          value: compactPlaceValue(mainText, secondaryText),
+        });
+      }
+
+      autocompleteCache.set(cacheKey, {
+        ok: true,
+        provider: "osm",
+        predictions: predictions.slice(0, 5),
+        expiresAt: Date.now() + AUTOCOMPLETE_TTL_MS,
+      });
+      return { ok: true, provider: "osm", predictions: predictions.slice(0, 5) };
+    } catch {
+      return { ok: false, error: "Could not load place predictions.", predictions: [] };
+    } finally {
+      autocompleteInFlight.delete(cacheKey);
+    }
+  })();
+
+  autocompleteInFlight.set(cacheKey, promise);
+  return promise;
+}
+
 export async function getLiveRouteEstimate(input: {
   fromPlace: string;
   toPlace: string;
+  fromPlaceId?: string;
+  toPlaceId?: string;
   fromObj?: Place;
   toObj?: Place;
   departAtIso?: string;
 }): Promise<RouteEstimateResult> {
-  if (!input.fromPlace || !input.toPlace || input.fromPlace === input.toPlace) {
+  if (!input.fromPlace || !input.toPlace || input.fromPlace.toLowerCase() === input.toPlace.toLowerCase()) {
     return { ok: false, reason: "invalid", error: "Pick two different places." };
   }
 
@@ -67,21 +308,22 @@ export async function getLiveRouteEstimate(input: {
     const depMs = new Date(input.departAtIso).getTime();
     if (Number.isFinite(depMs) && depMs > Date.now() + 5 * 60_000) {
       futureDeparture = new Date(depMs).toISOString();
-      // Bucket to 30-min intervals so identical trips share deduplication
       timeBucket = String(Math.floor(depMs / (30 * 60_000)));
     }
   }
 
-  const key = `${routeKey(input.fromPlace, input.toPlace)}@${timeBucket}`;
+  const originKey = input.fromPlaceId || input.fromPlace;
+  const destKey = input.toPlaceId || input.toPlace;
+  const key = `${routeKey(originKey, destKey)}@${timeBucket}`;
   const now = Date.now();
-  const cached = memoryCache.get(key);
+  const cached = routeMemoryCache.get(key);
   if (cached && cached.expiresAt > now) {
     return cached.ok
       ? { ok: true, data: cached.estimate }
       : { ok: false, reason: "api_error", error: cached.message };
   }
 
-  const existingPromise = inFlight.get(key);
+  const existingPromise = routeInFlight.get(key);
   if (existingPromise) return existingPromise;
 
   const isAirport =
@@ -92,9 +334,16 @@ export async function getLiveRouteEstimate(input: {
 
   const promise = (async (): Promise<RouteEstimateResult> => {
     try {
+      const originWaypoint = input.fromPlaceId
+        ? { placeId: input.fromPlaceId }
+        : { address: getPlaceAddress(input.fromPlace, input.fromObj) };
+      const destinationWaypoint = input.toPlaceId
+        ? { placeId: input.toPlaceId }
+        : { address: getPlaceAddress(input.toPlace, input.toObj) };
+
       const body: Record<string, unknown> = {
-        origin: { address: getPlaceAddress(input.fromPlace, input.fromObj) },
-        destination: { address: getPlaceAddress(input.toPlace, input.toObj) },
+        origin: originWaypoint,
+        destination: destinationWaypoint,
         travelMode: "DRIVE",
         routingPreference: "TRAFFIC_AWARE",
         regionCode: "in",
@@ -108,7 +357,7 @@ export async function getLiveRouteEstimate(input: {
         headers: {
           "Content-Type": "application/json",
           "X-Goog-Api-Key": apiKey,
-          "X-Goog-FieldMask": FIELD_MASK,
+          "X-Goog-FieldMask": ROUTES_FIELD_MASK,
           "X-Goog-Maps-Solution-ID": "gmp_git_agentskills_v1",
         },
         body: JSON.stringify(body),
@@ -125,7 +374,7 @@ export async function getLiveRouteEstimate(input: {
 
         // Guardrail: never automatically retry 400 / 403 / 429 — latch failure for this key.
         if (res.status === 400 || res.status === 403 || res.status === 429) {
-          memoryCache.set(key, {
+          routeMemoryCache.set(key, {
             ok: false,
             status: res.status,
             message: msg,
@@ -176,7 +425,7 @@ export async function getLiveRouteEstimate(input: {
         source: "google_maps",
       };
 
-      memoryCache.set(key, {
+      routeMemoryCache.set(key, {
         ok: true,
         estimate,
         expiresAt: Date.now() + CACHE_TTL_MS,
@@ -186,11 +435,11 @@ export async function getLiveRouteEstimate(input: {
     } catch {
       return { ok: false, reason: "api_error", error: "Could not reach Google Maps Routes API." };
     } finally {
-      inFlight.delete(key);
+      routeInFlight.delete(key);
     }
   })();
 
-  inFlight.set(key, promise);
+  routeInFlight.set(key, promise);
   return promise;
 }
 

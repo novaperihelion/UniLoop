@@ -1,7 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getLiveRouteEstimate, type RouteEstimateResult } from "@/lib/routes.server";
+import {
+  getLiveRouteEstimate,
+  suggestPlaces,
+  type PlaceAutocompleteResult,
+  type RouteEstimateResult,
+} from "@/lib/routes.server";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { istInputToISO } from "@/lib/time";
 import type { Place, Ride, RideMember, RideMessage } from "@/lib/types";
@@ -157,9 +162,18 @@ export async function sendRideMessageAction(rideId: string, body: string): Promi
   return { ok: true, data: row as RideMessage };
 }
 
+export async function suggestPlacesAction(input: {
+  query: string;
+  sessionToken?: string;
+}): Promise<PlaceAutocompleteResult> {
+  return suggestPlaces(input);
+}
+
 export async function getRouteEstimateAction(input: {
   fromPlace: string;
   toPlace: string;
+  fromPlaceId?: string;
+  toPlaceId?: string;
   date?: string;
   time?: string;
 }): Promise<RouteEstimateResult> {
@@ -185,6 +199,8 @@ export async function getRouteEstimateAction(input: {
   return getLiveRouteEstimate({
     fromPlace: input.fromPlace,
     toPlace: input.toPlace,
+    fromPlaceId: input.fromPlaceId,
+    toPlaceId: input.toPlaceId,
     fromObj,
     toObj,
     departAtIso,
