@@ -87,8 +87,8 @@ export async function getLiveRouteEstimate(input: {
   const isAirport =
     input.fromObj?.kind === "AIRPORT" ||
     input.toObj?.kind === "AIRPORT" ||
-    input.fromPlace === "hyd-airport" ||
-    input.toPlace === "hyd-airport";
+    /airport|vtz/i.test(input.fromPlace) ||
+    /airport|vtz/i.test(input.toPlace);
 
   const promise = (async (): Promise<RouteEstimateResult> => {
     try {

@@ -33,6 +33,8 @@ const migrations = [
   "0007_her_hardening.sql",
   "0008_ride_chat.sql",
   "0009_supabase_chat_realtime.sql",
+  "0010_place_kind_city.sql",
+  "0011_vizag_and_custom_places.sql",
 ];
 
 try {

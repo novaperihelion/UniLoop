@@ -11,6 +11,8 @@ import { formatDurationMin, type RouteEstimate } from "@/lib/routes";
 import { suggestedDeparture } from "@/lib/time";
 import type { Place } from "@/lib/types";
 
+const CUSTOM_OPTION = "__custom__";
+
 interface CreateRideSheetProps {
   open: boolean;
   onClose: () => void;
@@ -38,16 +40,26 @@ export function CreateRideSheet({
 }: CreateRideSheetProps) {
   const router = useRouter();
   const initialSlot = suggestedDeparture(90);
+  const presetIds = new Set(places.map((p) => p.id));
 
-  const [fromPlace, setFromPlace] = useState(defaultFrom || places[0]?.id || "campus");
-  const [toPlace, setToPlace] = useState(defaultTo || places[1]?.id || "hyd-airport");
+  const initFromVal = defaultFrom || places[0]?.id || "campus";
+  const initToVal = defaultTo || places[1]?.id || "vtz-airport";
+
+  const [fromCustomMode, setFromCustomMode] = useState(
+    Boolean(defaultFrom && !presetIds.has(defaultFrom)),
+  );
+  const [toCustomMode, setToCustomMode] = useState(
+    Boolean(defaultTo && !presetIds.has(defaultTo)),
+  );
+  const [fromPlace, setFromPlace] = useState(initFromVal);
+  const [toPlace, setToPlace] = useState(initToVal);
   const [date, setDate] = useState(defaultDate || initialSlot.date);
   const [time, setTime] = useState(defaultTime || initialSlot.time);
   const [seats, setSeats] = useState(4);
   const [womenOnly, setWomenOnly] = useState(Boolean(canUseHer && defaultWomenOnly));
   const [fare, setFare] = useState(() => {
-    const f = places.find((p) => p.id === (defaultFrom || "campus"));
-    const t = places.find((p) => p.id === (defaultTo || "hyd-airport"));
+    const f = places.find((p) => p.id === initFromVal);
+    const t = places.find((p) => p.id === initToVal);
     return suggestedFare(f?.kind, t?.kind);
   });
   const [fareEditedManually, setFareEditedManually] = useState(false);
@@ -61,19 +73,28 @@ export function CreateRideSheet({
 
   const fromObj = places.find((p) => p.id === fromPlace);
   const toObj = places.find((p) => p.id === toPlace);
+  const trimmedFrom = fromPlace.trim();
+  const trimmedTo = toPlace.trim();
 
   // Fetch live Google Maps Routes API distance, traffic ETA & smart fare when
-  // the sheet is open and the route changes (deduplicated, never polled).
+  // the sheet is open and the route changes (debounced & deduplicated, never polled).
   useEffect(() => {
-    if (!open || !fromPlace || !toPlace || fromPlace === toPlace) return;
-    const reqKey = `${fromPlace}->${toPlace}|${date}|${time}`;
+    if (
+      !open ||
+      trimmedFrom.length < 2 ||
+      trimmedTo.length < 2 ||
+      trimmedFrom.toLowerCase() === trimmedTo.toLowerCase()
+    ) {
+      return;
+    }
+    const reqKey = `${trimmedFrom}->${trimmedTo}|${date}|${time}`;
     if (lastFetchedKey.current === reqKey) return;
     lastFetchedKey.current = reqKey;
 
     let active = true;
     const timer = setTimeout(() => {
       setLoadingRoute(true);
-      getRouteEstimateAction({ fromPlace, toPlace, date, time }).then((res) => {
+      getRouteEstimateAction({ fromPlace: trimmedFrom, toPlace: trimmedTo, date, time }).then((res) => {
         if (!active) return;
         setLoadingRoute(false);
         if (res.ok) {
@@ -85,36 +106,42 @@ export function CreateRideSheet({
           setRouteEstimate(null);
         }
       });
-    }, 250);
+    }, 450);
 
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [open, fromPlace, toPlace, date, time, fareEditedManually]);
+  }, [open, trimmedFrom, trimmedTo, date, time, fareEditedManually]);
 
   function handleSwap() {
     setFareEditedManually(false);
     setFromPlace(toPlace);
     setToPlace(fromPlace);
+    setFromCustomMode(toCustomMode);
+    setToCustomMode(fromCustomMode);
   }
 
-  function handleRouteChange(nextFrom: string, nextTo: string) {
-    setFromPlace(nextFrom);
-    setToPlace(nextTo);
+  function updateSuggestedFare(nextFrom: string, nextTo: string) {
     setFareEditedManually(false);
     const f = places.find((p) => p.id === nextFrom);
     const t = places.find((p) => p.id === nextTo);
-    setFare(suggestedFare(f?.kind, t?.kind));
+    const fKind = f?.kind ?? (/airport|vtz/i.test(nextFrom) ? "AIRPORT" : /station|stn/i.test(nextFrom) ? "RAILWAY" : undefined);
+    const tKind = t?.kind ?? (/airport|vtz/i.test(nextTo) ? "AIRPORT" : /station|stn/i.test(nextTo) ? "RAILWAY" : undefined);
+    setFare(suggestedFare(fKind, tKind));
   }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (trimmedFrom.length < 2 || trimmedTo.length < 2) {
+      setError("Enter both pickup and drop locations (at least 2 characters).");
+      return;
+    }
     startTransition(async () => {
       const res = await createRideAction({
-        fromPlace,
-        toPlace,
+        fromPlace: trimmedFrom,
+        toPlace: trimmedTo,
         date,
         time,
         seats,
@@ -139,55 +166,144 @@ export function CreateRideSheet({
       open={open}
       onClose={onClose}
       title="Post a ride"
-      subtitle="Times are in IST (Asia/Kolkata). You can update the fare later after booking."
+      subtitle="Pick a Visakhapatnam hub or type any custom pickup & drop location."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Route */}
-        <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
+        {/* Route: From & To (Preset OR Manual Custom Location) */}
+        <div className="space-y-3">
           <div>
-            <label htmlFor="create-from" className="block text-xs font-semibold text-[var(--ink-muted)]">
-              From
-            </label>
-            <select
-              id="create-from"
-              value={fromPlace}
-              onChange={(e) => handleRouteChange(e.target.value, toPlace)}
-              className="mt-1 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm font-medium outline-none focus:border-[var(--accent)]"
-            >
-              {places.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.short_name}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center justify-between">
+              <label htmlFor="create-from" className="text-xs font-semibold text-[var(--ink-muted)]">
+                Pickup location (From)
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  if (fromCustomMode) {
+                    const fallback = places[0]?.id || "campus";
+                    setFromCustomMode(false);
+                    setFromPlace(fallback);
+                    updateSuggestedFare(fallback, toPlace);
+                  } else {
+                    setFromCustomMode(true);
+                    setFromPlace("");
+                  }
+                }}
+                className="text-[11px] font-semibold text-[var(--accent)] hover:underline"
+              >
+                {fromCustomMode ? "Choose preset" : "✎ Type custom"}
+              </button>
+            </div>
+
+            {fromCustomMode ? (
+              <input
+                id="create-from"
+                type="text"
+                required
+                minLength={2}
+                maxLength={120}
+                value={fromPlace}
+                onChange={(e) => setFromPlace(e.target.value)}
+                placeholder="e.g. Rushikonda Beach, MVP Colony, Hostel Gate…"
+                className="mt-1 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm font-medium outline-none focus:border-[var(--accent)]"
+              />
+            ) : (
+              <select
+                id="create-from"
+                value={presetIds.has(fromPlace) ? fromPlace : CUSTOM_OPTION}
+                onChange={(e) => {
+                  if (e.target.value === CUSTOM_OPTION) {
+                    setFromCustomMode(true);
+                    setFromPlace("");
+                    return;
+                  }
+                  setFromPlace(e.target.value);
+                  updateSuggestedFare(e.target.value, toPlace);
+                }}
+                className="mt-1 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm font-medium outline-none focus:border-[var(--accent)]"
+              >
+                {places.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+                <option value={CUSTOM_OPTION}>✎ Enter custom pickup location…</option>
+              </select>
+            )}
           </div>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.92 }}
-            onClick={handleSwap}
-            aria-label="Swap places"
-            className="flex h-12 w-10 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink-muted)] transition hover:text-[var(--ink)]"
-          >
-            ⇄
-          </motion.button>
+          <div className="flex justify-center">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.94 }}
+              onClick={handleSwap}
+              aria-label="Swap pickup and drop locations"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 text-[11px] font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]"
+            >
+              <span>⇅</span>
+              <span>Swap</span>
+            </motion.button>
+          </div>
 
           <div>
-            <label htmlFor="create-to" className="block text-xs font-semibold text-[var(--ink-muted)]">
-              To
-            </label>
-            <select
-              id="create-to"
-              value={toPlace}
-              onChange={(e) => handleRouteChange(fromPlace, e.target.value)}
-              className="mt-1 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm font-medium outline-none focus:border-[var(--accent)]"
-            >
-              {places.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.short_name}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center justify-between">
+              <label htmlFor="create-to" className="text-xs font-semibold text-[var(--ink-muted)]">
+                Drop location (To)
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  if (toCustomMode) {
+                    const fallback = places[1]?.id || "vtz-airport";
+                    setToCustomMode(false);
+                    setToPlace(fallback);
+                    updateSuggestedFare(fromPlace, fallback);
+                  } else {
+                    setToCustomMode(true);
+                    setToPlace("");
+                  }
+                }}
+                className="text-[11px] font-semibold text-[var(--accent)] hover:underline"
+              >
+                {toCustomMode ? "Choose preset" : "✎ Type custom"}
+              </button>
+            </div>
+
+            {toCustomMode ? (
+              <input
+                id="create-to"
+                type="text"
+                required
+                minLength={2}
+                maxLength={120}
+                value={toPlace}
+                onChange={(e) => setToPlace(e.target.value)}
+                placeholder="e.g. NAD Junction, Siripuram, Gajuwaka…"
+                className="mt-1 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm font-medium outline-none focus:border-[var(--accent)]"
+              />
+            ) : (
+              <select
+                id="create-to"
+                value={presetIds.has(toPlace) ? toPlace : CUSTOM_OPTION}
+                onChange={(e) => {
+                  if (e.target.value === CUSTOM_OPTION) {
+                    setToCustomMode(true);
+                    setToPlace("");
+                    return;
+                  }
+                  setToPlace(e.target.value);
+                  updateSuggestedFare(fromPlace, e.target.value);
+                }}
+                className="mt-1 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm font-medium outline-none focus:border-[var(--accent)]"
+              >
+                {places.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+                <option value={CUSTOM_OPTION}>✎ Enter custom drop location…</option>
+              </select>
+            )}
           </div>
         </div>
 
@@ -297,14 +413,16 @@ export function CreateRideSheet({
         </div>
 
         {/* Quick-check Uber / Rapido / Google Maps */}
-        <ExternalRideLinksBar
-          fromPlace={fromPlace}
-          toPlace={toPlace}
-          fromObj={fromObj}
-          toObj={toObj}
-          estimate={routeEstimate}
-          label="Verify live price before posting"
-        />
+        {trimmedFrom.length >= 2 && trimmedTo.length >= 2 && (
+          <ExternalRideLinksBar
+            fromPlace={trimmedFrom}
+            toPlace={trimmedTo}
+            fromObj={fromObj}
+            toObj={toObj}
+            estimate={routeEstimate}
+            label="Verify live price before posting"
+          />
+        )}
 
         {/* HER Mode (women-only) switch — shown only to female students */}
         {canUseHer && (
@@ -348,7 +466,7 @@ export function CreateRideSheet({
             maxLength={200}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="e.g. Indigo 6E-512, meeting at Main Gate."
+            placeholder="e.g. IndiGo 6E-512, meeting at GITAM Main Gate."
             className="mt-1 w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5 text-sm outline-none focus:border-[var(--accent)]"
           />
         </div>

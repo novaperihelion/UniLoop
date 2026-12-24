@@ -60,6 +60,7 @@ export function RidesFeedClient({
   // Search filters
   const [fromFilter, setFromFilter] = useState<string>("");
   const [toFilter, setToFilter] = useState<string>("");
+  const [queryFilter, setQueryFilter] = useState<string>("");
   const [dateFilter, setDateFilter] = useState<string>("");
   const [timeFilter, setTimeFilter] = useState<string>("");
   const [onlyOpen, setOnlyOpen] = useState<boolean>(false);
@@ -85,11 +86,22 @@ export function RidesFeedClient({
       }
     }
 
+    const q = queryFilter.trim().toLowerCase();
+
     return rides.filter((r) => {
       if (herMode && !(r.women_only && r.all_members_female)) return false;
       if (fromFilter && r.from_place !== fromFilter) return false;
       if (toFilter && r.to_place !== toFilter) return false;
       if (onlyOpen && (r.status !== "OPEN" || r.seats_left <= 0)) return false;
+
+      if (q) {
+        const fromLabel = (placesById[r.from_place]?.name ?? r.from_place).toLowerCase();
+        const toLabel = (placesById[r.to_place]?.name ?? r.to_place).toLowerCase();
+        const noteText = (r.note ?? "").toLowerCase();
+        if (!fromLabel.includes(q) && !toLabel.includes(q) && !noteText.includes(q)) {
+          return false;
+        }
+      }
 
       if (targetMs !== null) {
         // ±60 minutes window around the chosen IST date & time
@@ -101,13 +113,14 @@ export function RidesFeedClient({
 
       return true;
     });
-  }, [rides, herMode, fromFilter, toFilter, dateFilter, timeFilter, onlyOpen]);
+  }, [rides, placesById, herMode, fromFilter, toFilter, queryFilter, dateFilter, timeFilter, onlyOpen]);
 
-  const hasFilters = Boolean(fromFilter || toFilter || dateFilter || timeFilter || onlyOpen || herMode);
+  const hasFilters = Boolean(fromFilter || toFilter || queryFilter.trim() || dateFilter || timeFilter || onlyOpen || herMode);
 
   function clearFilters() {
     setFromFilter("");
     setToFilter("");
+    setQueryFilter("");
     setDateFilter("");
     setTimeFilter("");
     setOnlyOpen(false);
@@ -248,6 +261,17 @@ export function RidesFeedClient({
               if (!dateFilter && e.target.value) setDateFilter(istDate());
             }}
             className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm font-medium outline-none focus:border-[var(--accent)]"
+          />
+        </div>
+
+        <div className="mt-2.5">
+          <input
+            type="search"
+            aria-label="Search custom pickup or drop location"
+            value={queryFilter}
+            onChange={(e) => setQueryFilter(e.target.value)}
+            placeholder="Search any location (e.g. NAD Junction, MVP Colony, Airport, Rushikonda…)"
+            className="h-10 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm outline-none focus:border-[var(--accent)]"
           />
         </div>
 

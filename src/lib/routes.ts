@@ -19,21 +19,25 @@ export interface RouteEstimate {
 }
 
 /**
- * Unambiguous Indian address strings passed to Google Maps Routes API
+ * Unambiguous Visakhapatnam address strings passed to Google Maps Routes API
  * (and used in Google Maps / Uber deep links). No hardcoded LLM lat/lng
  * coordinates — live coordinates come exclusively from the Routes API.
  */
 const PLACE_ADDRESSES: Record<string, string> = {
-  campus: "IIT Hyderabad, Kandi, Sangareddy, Telangana, India",
-  "hyd-airport": "Rajiv Gandhi International Airport, Shamshabad, Hyderabad, Telangana, India",
-  secunderabad: "Secunderabad Junction Railway Station, Secunderabad, Telangana, India",
-  nampally: "Hyderabad Deccan Railway Station, Nampally, Hyderabad, Telangana, India",
-  kacheguda: "Kacheguda Railway Station, Hyderabad, Telangana, India",
-  lingampally: "Lingampally Railway Station, Hyderabad, Telangana, India",
+  campus: "GITAM Deemed to be University, Rushikonda, Visakhapatnam, Andhra Pradesh, India",
+  "vtz-airport": "Visakhapatnam International Airport, Visakhapatnam, Andhra Pradesh, India",
+  "vskp-station": "Visakhapatnam Railway Station, Visakhapatnam, Andhra Pradesh, India",
+  duvvada: "Duvvada Railway Station, Visakhapatnam, Andhra Pradesh, India",
+  "rtc-complex": "Dwaraka Bus Station RTC Complex, Visakhapatnam, Andhra Pradesh, India",
+  maddilapalem: "Maddilapalem, Visakhapatnam, Andhra Pradesh, India",
 };
 
 export function getPlaceAddress(placeId: string, place?: Place): string {
-  return PLACE_ADDRESSES[placeId] ?? (place ? `${place.name}, India` : placeId);
+  if (PLACE_ADDRESSES[placeId]) return PLACE_ADDRESSES[placeId];
+  const label = (place?.name ?? placeId).trim();
+  // Bias custom typed locations to Visakhapatnam, Andhra Pradesh unless already specified.
+  if (/visakhapatnam|vizag|andhra|india/i.test(label)) return label;
+  return `${label}, Visakhapatnam, Andhra Pradesh, India`;
 }
 
 /**

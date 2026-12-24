@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emailAllowed, normalisePhone, shareFor } from "@/lib/fare";
-import { buildExternalRideLinks, calculateSmartFare, formatDurationMin } from "@/lib/routes";
+import { buildExternalRideLinks, calculateSmartFare, formatDurationMin, getPlaceAddress } from "@/lib/routes";
 import { formatDay, formatTime, istDate, istInputToISO, relativeFromNow } from "@/lib/time";
 
 describe("time helpers (IST)", () => {
@@ -68,25 +68,31 @@ describe("route smart fare and external deep links", () => {
     expect(formatDurationMin(75)).toBe("1h 15m");
   });
 
+  it("resolves Visakhapatnam presets and biases custom locations to Visakhapatnam", () => {
+    expect(getPlaceAddress("campus")).toContain("GITAM");
+    expect(getPlaceAddress("campus")).toContain("Rushikonda");
+    expect(getPlaceAddress("NAD Junction")).toBe("NAD Junction, Visakhapatnam, Andhra Pradesh, India");
+  });
+
   it("builds Uber, Rapido, and Google Maps deep links with coordinates when available", () => {
     const links = buildExternalRideLinks({
       fromPlace: "campus",
-      toPlace: "hyd-airport",
+      toPlace: "vtz-airport",
       estimate: {
-        distanceKm: 64.2,
-        durationMin: 74,
-        staticDurationMin: 68,
-        suggestedFare: 1350,
+        distanceKm: 24.5,
+        durationMin: 42,
+        staticDurationMin: 38,
+        suggestedFare: 650,
         fareBreakdown: "",
-        startLocation: { latitude: 17.59, longitude: 78.12 },
-        endLocation: { latitude: 17.24, longitude: 78.43 },
+        startLocation: { latitude: 17.7815, longitude: 83.3772 },
+        endLocation: { latitude: 17.7212, longitude: 83.2245 },
         source: "google_maps",
       },
     });
     expect(links.googleMapsUrl).toContain("google.com/maps/dir/");
-    expect(links.googleMapsUrl).toContain("17.59%2C78.12");
+    expect(links.googleMapsUrl).toContain("17.7815%2C83.3772");
     expect(links.uberUrl).toContain("m.uber.com/ul/");
-    expect(links.uberUrl).toContain("17.24");
+    expect(links.uberUrl).toContain("17.7212");
     expect(links.rapidoUrl).toContain("rapido.bike");
   });
 });

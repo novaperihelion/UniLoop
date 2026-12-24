@@ -68,6 +68,21 @@ describe("joining and the last seat", () => {
     await expect(t.as(u.id, "select join_ride($1)", [r2])).rejects.toThrow(/another ride/);
   });
 
+  it("allows custom manually entered pickup and drop locations in Visakhapatnam", async () => {
+    const u = await t.makeUser("Vizag Student");
+    const [r] = await t.as<{ id: string; from_place: string; to_place: string }>(
+      u.id,
+      "select * from create_ride('campus', 'NAD Junction', now() + interval '4 hours', 3, 450, 'Near NAD flyover', false)",
+    );
+    expect(r.from_place).toBe("campus");
+    expect(r.to_place).toBe("NAD Junction");
+
+    // Same custom place (case-insensitive) is still rejected
+    await expect(
+      t.as(u.id, "select * from create_ride('MVP Colony', 'mvp colony', now() + interval '8 hours', 3, 300, null, false)"),
+    ).rejects.toThrow(/different places/);
+  });
+
   it("users without name and phone cannot create rides", async () => {
     const [{ id }] = await t.admin<{ id: string }>(
       "insert into auth.users (email) values ('nophone@college.edu') returning id",

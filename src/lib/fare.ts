@@ -7,11 +7,11 @@ export function shareFor(totalFare: number, people: number) {
   return Math.ceil(totalFare / people);
 }
 
-/** Rough default fare suggestions per destination kind (editable by the user). */
+/** Rough default fare suggestions for Visakhapatnam routes (editable by the user). */
 export function suggestedFare(fromKind?: string, toKind?: string) {
-  if (fromKind === "AIRPORT" || toKind === "AIRPORT") return 900;
-  if (fromKind === "RAILWAY" || toKind === "RAILWAY") return 600;
-  return 500;
+  if (fromKind === "AIRPORT" || toKind === "AIRPORT") return 650;
+  if (fromKind === "RAILWAY" || toKind === "RAILWAY") return 400;
+  return 350;
 }
 
 export function rupees(n: number) {
