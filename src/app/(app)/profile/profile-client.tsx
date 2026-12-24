@@ -51,6 +51,11 @@ export function ProfileClient({ profile }: { profile: MyProfile }) {
             <p className="mt-0.5 text-sm font-semibold">{profile.email}</p>
           </div>
           <div className="flex flex-wrap gap-1.5">
+            {profile.completed_rides > 0 && profile.no_show_count === 0 && (
+              <span className="rounded-full bg-[var(--success-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--success)]">
+                ✓ {profile.completed_rides} trip{profile.completed_rides === 1 ? "" : "s"} · Reliable
+              </span>
+            )}
             {profile.role === "admin" && (
               <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent)]">
                 Admin

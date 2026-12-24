@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emailAllowed, normalisePhone, shareFor } from "@/lib/fare";
+import { cabFitFor, formatTripCode } from "@/lib/luggage";
 import { findSimilarOpenRides, matchesPlace } from "@/lib/places-match";
 import { buildExternalRideLinks, calculateSmartFare, formatDurationMin, getPlaceAddress } from "@/lib/routes";
 import { formatDay, formatTime, istDate, istInputToISO, relativeFromNow } from "@/lib/time";
@@ -127,9 +128,11 @@ describe("smart place matching and duplicate ride detection", () => {
       share_if_join: 217,
       status,
       note: null,
+      trip_code: null,
       creator_id: "u1",
       creator_name: "Rohan",
       creator_no_shows: 0,
+      creator_completed_rides: 2,
       time_version: 1,
       created_at: new Date(baseMs).toISOString(),
       women_only: false,
@@ -137,6 +140,7 @@ describe("smart place matching and duplicate ride detection", () => {
       i_am_member: false,
       i_am_waitlisted: false,
       waitlist_count: 0,
+      total_bags: 2,
     });
 
     const matches = findSimilarOpenRides(
@@ -149,5 +153,13 @@ describe("smart place matching and duplicate ride detection", () => {
       },
     );
     expect(matches.map((m) => m.id)).toEqual(["close"]);
+  });
+
+  it("calculates cab boot fit and formats flight vs train codes", () => {
+    expect(cabFitFor(4, 2).needsSuv).toBe(false);
+    expect(cabFitFor(4, 5).needsSuv).toBe(true);
+    expect(cabFitFor(6, 2).needsSuv).toBe(true);
+    expect(formatTripCode("6e-512")).toBe("✈ 6E-512");
+    expect(formatTripCode("12727")).toBe("🚆 12727");
   });
 });

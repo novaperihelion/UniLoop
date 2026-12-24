@@ -99,7 +99,16 @@ export function RidesFeedClient({
         const fromLabel = (placesById[r.from_place]?.name ?? r.from_place).toLowerCase();
         const toLabel = (placesById[r.to_place]?.name ?? r.to_place).toLowerCase();
         const noteText = (r.note ?? "").toLowerCase();
-        if (!fromLabel.includes(q) && !toLabel.includes(q) && !noteText.includes(q)) {
+        const codeText = (r.trip_code ?? "").toLowerCase();
+        const codeCompact = codeText.replace(/[^a-z0-9]/g, "");
+        const qCompact = q.replace(/[^a-z0-9]/g, "");
+        if (
+          !fromLabel.includes(q) &&
+          !toLabel.includes(q) &&
+          !noteText.includes(q) &&
+          !codeText.includes(q) &&
+          !(qCompact.length >= 2 && codeCompact.includes(qCompact))
+        ) {
           return false;
         }
       }
@@ -268,10 +277,10 @@ export function RidesFeedClient({
         <div className="mt-2.5">
           <input
             type="search"
-            aria-label="Search custom pickup or drop location"
+            aria-label="Search custom pickup, drop location, or flight/train number"
             value={queryFilter}
             onChange={(e) => setQueryFilter(e.target.value)}
-            placeholder="Search any location (e.g. NAD Junction, MVP Colony, Airport, Rushikonda…)"
+            placeholder="Search location or flight/train # (e.g. 6E-512, 12727, NAD Junction, Airport…)"
             className="h-10 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm outline-none focus:border-[var(--accent)]"
           />
         </div>

@@ -13,6 +13,8 @@ import {
   joinWaitlistAction,
   leaveRideAction,
   leaveWaitlistAction,
+  markAtPickupAction,
+  updateMyBagsAction,
   updateRideFareAction,
   updateRideTimeAction,
 } from "@/app/rides/actions";
@@ -20,6 +22,7 @@ import { BottomSheet } from "@/components/bottom-sheet";
 import { ExternalRideLinksBar } from "@/components/external-ride-links";
 import { RideChat } from "@/components/ride-chat";
 import { rupees, shareFor } from "@/lib/fare";
+import { BAG_OPTIONS, cabFitFor, formatTripCode } from "@/lib/luggage";
 import { formatDurationMin, type RouteEstimate } from "@/lib/routes";
 import { formatWhen, istDate, istTime, minutesUntil, relativeFromNow } from "@/lib/time";
 import type { MyRide, Place, Ride, RideMember, RideMessage } from "@/lib/types";
@@ -77,6 +80,7 @@ function RideDetailBody({
   const [messageCount, setMessageCount] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
   const [justJoined, setJustJoined] = useState(false);
+  const [joinBags, setJoinBags] = useState(1);
   const [waitlisted, setWaitlisted] = useState<boolean>(() => Boolean(ride.i_am_waitlisted));
   const [copied, setCopied] = useState(false);
   const [splitCopied, setSplitCopied] = useState(false);
@@ -124,12 +128,18 @@ function RideDetailBody({
   const toShort = placesById[ride.to_place]?.short_name ?? ride.to_place;
   const displayMembersCount = justJoined && !ride.i_am_member ? ride.member_count + 1 : ride.member_count;
   const canReportNoShow = isMember && minsLeft <= 15;
+  const canCheckInPickup = isMember && isActive && minsLeft <= 45 && minsLeft >= -60;
+  const iAmAtPickup = Boolean(myMemberRow?.at_pickup_at);
+  const totalBagsNow = members
+    ? members.reduce((acc, m) => acc + (m.bags ?? 0), 0)
+    : (ride.total_bags ?? 0);
+  const cabFit = cabFitFor(ride.seats_total, totalBagsNow);
 
   function handleJoin() {
     if (!ride) return;
     setError(null);
     startTransition(async () => {
-      const res = await joinRideAction(ride.id);
+      const res = await joinRideAction(ride.id, joinBags);
       if (!res.ok) {
         setError(res.error ?? "Could not join ride.");
         return;
@@ -144,6 +154,34 @@ function RideDetailBody({
         setMessages(msgRes.data);
         setMessageCount(msgRes.data.length);
       }
+      router.refresh();
+    });
+  }
+
+  function handleUpdateMyBags(nextBags: number) {
+    setError(null);
+    startTransition(async () => {
+      const res = await updateMyBagsAction(ride.id, nextBags);
+      if (!res.ok) {
+        setError(res.error ?? "Could not update luggage.");
+        return;
+      }
+      const mRes = await getRideMembersAction(ride.id);
+      if (mRes.ok && mRes.data) setMembers(mRes.data);
+      router.refresh();
+    });
+  }
+
+  function handleMarkAtPickup() {
+    setError(null);
+    startTransition(async () => {
+      const res = await markAtPickupAction(ride.id);
+      if (!res.ok) {
+        setError(res.error ?? "Could not check in.");
+        return;
+      }
+      const mRes = await getRideMembersAction(ride.id);
+      if (mRes.ok && mRes.data) setMembers(mRes.data);
       router.refresh();
     });
   }
@@ -444,15 +482,49 @@ function RideDetailBody({
           </div>
         )}
 
+        {/* Final 45-min Pickup Gate Check-In banner */}
+        {canCheckInPickup && (
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--success)]/35 bg-[var(--success-soft)] px-4 py-3">
+            <div>
+              <p className="text-xs font-bold text-[var(--success)]">
+                {iAmAtPickup ? "You checked in at the pickup gate ✓" : "Heading out now?"}
+              </p>
+              <p className="text-[11px] text-[var(--ink-muted)]">
+                {iAmAtPickup
+                  ? "Co-riders can see you're ready for boarding."
+                  : "Let co-riders know you're at the gate in 1 tap."}
+              </p>
+            </div>
+            {!iAmAtPickup && (
+              <motion.button
+                type="button"
+                disabled={pending}
+                whileTap={{ scale: 0.96 }}
+                onClick={handleMarkAtPickup}
+                className="shrink-0 rounded-xl bg-[var(--success)] px-3.5 py-2 text-xs font-semibold text-white"
+              >
+                I&apos;m at gate ✓
+              </motion.button>
+            )}
+          </div>
+        )}
+
         {/* Route & Fare summary */}
         <div className="rounded-2xl bg-[var(--bg)] p-4">
-          <div className="space-y-1 text-xs text-[var(--ink-muted)]">
-            <p>
-              <span className="font-semibold text-[var(--ink)]">From:</span> {fromName}
-            </p>
-            <p>
-              <span className="font-semibold text-[var(--ink)]">To:</span> {toName}
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="space-y-1 text-xs text-[var(--ink-muted)]">
+              <p>
+                <span className="font-semibold text-[var(--ink)]">From:</span> {fromName}
+              </p>
+              <p>
+                <span className="font-semibold text-[var(--ink)]">To:</span> {toName}
+              </p>
+            </div>
+            {ride.trip_code && (
+              <span className="rounded-full bg-[var(--ink)] px-2.5 py-1 text-[11px] font-bold tracking-wide text-white">
+                {formatTripCode(ride.trip_code)}
+              </span>
+            )}
           </div>
 
           <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[var(--border)] pt-3 text-center">
@@ -473,6 +545,46 @@ function RideDetailBody({
               </p>
             </div>
           </div>
+
+          {/* Live Boot-Space / Luggage Fit Meter */}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3 text-[11px]">
+            <span className="text-[var(--ink-muted)]">
+              🧳 Luggage: <strong className="text-[var(--ink)]">{totalBagsNow} large bag{totalBagsNow === 1 ? "" : "s"}</strong>
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 font-bold ${
+                cabFit.needsSuv
+                  ? "bg-[var(--warning-soft)] text-[var(--warning)]"
+                  : "bg-[var(--success-soft)] text-[var(--success)]"
+              }`}
+            >
+              {cabFit.label}
+            </span>
+          </div>
+
+          {/* Member 1-tap bag count adjustment */}
+          {isMember && isActive && myMemberRow && (
+            <div className="mt-2.5 flex items-center justify-between gap-2">
+              <span className="text-[11px] text-[var(--ink-muted)]">Your bags:</span>
+              <div className="flex gap-1">
+                {BAG_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={pending}
+                    onClick={() => handleUpdateMyBags(opt.value)}
+                    className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                      myMemberRow.bags === opt.value
+                        ? "bg-[var(--ink)] text-white"
+                        : "bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    {opt.short}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {routeEstimate && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3 text-[11px] text-[var(--ink-muted)]">
@@ -575,6 +687,19 @@ function RideDetailBody({
                           Confirmed
                         </span>
                       )}
+                      {m.at_pickup_at && (
+                        <span className="rounded-full bg-[var(--success)] px-2 py-0.5 text-[10px] font-bold text-white">
+                          At gate ✓
+                        </span>
+                      )}
+                      {m.completed_rides > 0 && m.no_show_count === 0 && (
+                        <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)]">
+                          {m.completed_rides} trip{m.completed_rides === 1 ? "" : "s"} · 0 no-shows
+                        </span>
+                      )}
+                      <span className="rounded-full bg-[var(--bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-muted)]">
+                        🧳 {m.bags}
+                      </span>
                       {m.no_show_count > 0 && (
                         <span className="rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--warning)]">
                           {m.no_show_count} no-show
@@ -742,15 +867,36 @@ function RideDetailBody({
                   </p>
                 </div>
               ) : (
-                <motion.button
-                  type="button"
-                  disabled={pending}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={handleJoin}
-                  className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
-                >
-                  {pending ? "Joining…" : `Join ride (~${rupees(ride.share_if_join)}/head)`}
-                </motion.button>
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 rounded-2xl bg-[var(--bg)] px-3.5 py-2.5">
+                    <span className="text-xs font-semibold text-[var(--ink-muted)]">Your luggage:</span>
+                    <div className="flex gap-1.5">
+                      {BAG_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setJoinBags(opt.value)}
+                          className={`rounded-xl px-2.5 py-1 text-[11px] font-bold transition ${
+                            joinBags === opt.value
+                              ? "bg-[var(--ink)] text-white"
+                              : "border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]"
+                          }`}
+                        >
+                          {opt.short}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <motion.button
+                    type="button"
+                    disabled={pending}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={handleJoin}
+                    className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                  >
+                    {pending ? "Joining…" : `Join ride (~${rupees(ride.share_if_join)}/head)`}
+                  </motion.button>
+                </div>
               )
             ) : (
               <div className="space-y-2">

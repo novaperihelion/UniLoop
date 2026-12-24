@@ -8,6 +8,7 @@ import { BottomSheet } from "@/components/bottom-sheet";
 import { ExternalRideLinksBar } from "@/components/external-ride-links";
 import { LocationAutocompleteInput } from "@/components/location-autocomplete-input";
 import { rupees, shareFor, suggestedFare } from "@/lib/fare";
+import { BAG_OPTIONS, formatTripCode } from "@/lib/luggage";
 import { findSimilarOpenRides } from "@/lib/places-match";
 import { formatDurationMin, type RouteEstimate } from "@/lib/routes";
 import { formatTime, istInputToISO, suggestedDeparture } from "@/lib/time";
@@ -60,6 +61,8 @@ export function CreateRideSheet({
   const [date, setDate] = useState(defaultDate || initialSlot.date);
   const [time, setTime] = useState(defaultTime || initialSlot.time);
   const [seats, setSeats] = useState(4);
+  const [bags, setBags] = useState(1);
+  const [tripCode, setTripCode] = useState("");
   const [womenOnly, setWomenOnly] = useState(Boolean(canUseHer && defaultWomenOnly));
   const [fare, setFare] = useState(() => suggestedFare(initFromObj?.kind, initToObj?.kind));
   const [fareEditedManually, setFareEditedManually] = useState(false);
@@ -94,10 +97,11 @@ export function CreateRideSheet({
       fromPlace: trimmedFrom,
       toPlace: trimmedTo,
       departAtIso: iso,
+      tripCode,
       womenOnly: canUseHer && womenOnly,
       placesById,
     });
-  }, [existingRides, trimmedFrom, trimmedTo, date, time, canUseHer, womenOnly, placesById]);
+  }, [existingRides, trimmedFrom, trimmedTo, date, time, tripCode, canUseHer, womenOnly, placesById]);
 
   useEffect(() => {
     if (
@@ -182,12 +186,15 @@ export function CreateRideSheet({
         fare: Number(fare),
         note,
         womenOnly: canUseHer ? womenOnly : false,
+        tripCode,
+        bags,
       });
       if (!res.ok) {
         setError(res.error ?? "Could not create ride.");
         return;
       }
       setNote("");
+      setTripCode("");
       setFareEditedManually(false);
       router.refresh();
       onClose();
@@ -336,6 +343,46 @@ export function CreateRideSheet({
           </div>
         </div>
 
+        {/* Your luggage & optional Flight/Train # */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className="block text-xs font-semibold text-[var(--ink-muted)]">
+              Your luggage (boot fit)
+            </label>
+            <div className="mt-1 grid grid-cols-4 gap-1.5">
+              {BAG_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setBags(opt.value)}
+                  className={`h-11 rounded-2xl text-[11px] font-bold transition ${
+                    bags === opt.value
+                      ? "bg-[var(--ink)] text-white"
+                      : "border border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--accent)]"
+                  }`}
+                >
+                  {opt.short}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="create-trip-code" className="block text-xs font-semibold text-[var(--ink-muted)]">
+              Flight / Train # (optional)
+            </label>
+            <input
+              id="create-trip-code"
+              type="text"
+              maxLength={16}
+              value={tripCode}
+              onChange={(e) => setTripCode(e.target.value.toUpperCase())}
+              placeholder="e.g. 6E-512 or 12727"
+              className="mt-1 h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm font-semibold uppercase outline-none focus:border-[var(--accent)]"
+            />
+          </div>
+        </div>
+
         {/* Estimated total fare */}
         <div>
           <div className="flex items-center justify-between">
@@ -440,6 +487,7 @@ export function CreateRideSheet({
                 >
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-[var(--ink)]">
+                      {r.trip_code ? `${formatTripCode(r.trip_code)} · ` : ""}
                       {formatTime(r.depart_at)} · {r.seats_left} seat{r.seats_left === 1 ? "" : "s"} left · ~{rupees(r.share_if_join)}/head
                     </p>
                     <p className="truncate text-[10px] text-[var(--ink-muted)]">

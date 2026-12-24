@@ -8,7 +8,9 @@ import {
   adminResetDemoWorldAction,
   adminResolveReportAction,
   adminRunDemoJobsAction,
+  adminRunLiveRaceTestAction,
   adminSetBlockedAction,
+  type LiveRaceResult,
 } from "@/app/admin/actions";
 import { rupees } from "@/lib/fare";
 import { formatWhen, relativeFromNow } from "@/lib/time";
@@ -58,6 +60,7 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
   const [userSearch, setUserSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [raceResult, setRaceResult] = useState<LiveRaceResult | null>(null);
   const [pending, startTransition] = useTransition();
 
   const placesById = useMemo(
@@ -161,6 +164,7 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
     if (!window.confirm("Reset all demo rides, chat messages, and reports back to fresh sample data?")) return;
     setError(null);
     setFeedback(null);
+    setRaceResult(null);
     startTransition(async () => {
       const res = await adminResetDemoWorldAction();
       if (!res.ok) {
@@ -169,6 +173,20 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
       }
       setFeedback("Demo world reset to fresh Visakhapatnam sample data!");
       router.refresh();
+    });
+  }
+
+  function runLiveRaceTest() {
+    setError(null);
+    setFeedback(null);
+    setRaceResult(null);
+    startTransition(async () => {
+      const res = await adminRunLiveRaceTestAction();
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setRaceResult(res);
     });
   }
 
@@ -240,10 +258,10 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
               <button
                 type="button"
                 disabled={pending}
-                onClick={() => runDemoJobs(false)}
-                className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-50"
+                onClick={runLiveRaceTest}
+                className="h-9 rounded-xl bg-[var(--ink)] px-3.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
               >
-                Run cron now
+                Run live race test
               </button>
               <button
                 type="button"
@@ -256,6 +274,14 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
               <button
                 type="button"
                 disabled={pending}
+                onClick={() => runDemoJobs(false)}
+                className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-50"
+              >
+                Run cron now
+              </button>
+              <button
+                type="button"
+                disabled={pending}
                 onClick={resetDemoWorld}
                 className="h-9 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)] disabled:opacity-50"
               >
@@ -263,6 +289,38 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
               </button>
             </div>
           </div>
+
+          {/* Live Concurrency Race Verdict */}
+          {raceResult && (
+            <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold text-[var(--ink)]">
+                  Live Postgres FOR UPDATE Concurrency Proof
+                </p>
+                <span className="rounded-full bg-[var(--success-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--success)]">
+                  Final seats: {raceResult.finalMemberCount}/{raceResult.seatsTotal} ({raceResult.finalStatus}) — 0 overbooking
+                </span>
+              </div>
+              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                {raceResult.racers.map((r) => (
+                  <div
+                    key={r.name}
+                    className={`rounded-xl border px-3 py-2 text-xs ${
+                      r.won
+                        ? "border-[var(--success)]/35 bg-[var(--success-soft)] text-[var(--success)]"
+                        : "border-[var(--warning)]/35 bg-[var(--warning-soft)] text-[var(--warning)]"
+                    }`}
+                  >
+                    <p className="font-bold">
+                      {r.won ? "✅ " : "🛡️ "}
+                      {r.name} ({r.elapsedMs} ms)
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[var(--ink)]">{r.message}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
       )}
 

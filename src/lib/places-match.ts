@@ -2,6 +2,7 @@
 // Fixes exact-ID mismatches when someone posts a ride via Google Places
 // autocomplete (e.g. "GITAM, Gandhi Nagar, Rushikonda") and another student
 // searches using the preset hub ("GITAM Rushikonda").
+import { normalizeTripCode } from "@/lib/luggage";
 import type { Place, Ride } from "@/lib/types";
 
 const PRESET_ALIASES: Record<string, string[]> = {
@@ -86,6 +87,7 @@ export function findSimilarOpenRides(
     fromPlace: string;
     toPlace: string;
     departAtIso: string;
+    tripCode?: string;
     womenOnly?: boolean;
     placesById: Record<string, Place>;
   },
@@ -96,22 +98,32 @@ export function findSimilarOpenRides(
 
   const targetMs = new Date(input.departAtIso).getTime();
   if (!Number.isFinite(targetMs)) return [];
+  const normCode = normalizeTripCode(input.tripCode);
 
   return rides
     .filter((r) => {
       if (r.status !== "OPEN" || r.seats_left <= 0 || r.i_am_member) return false;
       if (input.womenOnly && !(r.women_only && r.all_members_female)) return false;
       const diffMs = Math.abs(new Date(r.depart_at).getTime() - targetMs);
+      const sameTrip = Boolean(normCode && normalizeTripCode(r.trip_code) === normCode);
+      // Same flight/train matches within ±3 hours; regular route matches within ±60 min
+      if (sameTrip) {
+        return diffMs <= 180 * 60_000;
+      }
       if (diffMs > 60 * 60_000) return false;
       return (
         matchesPlace(r.from_place, from, input.placesById) &&
         matchesPlace(r.to_place, to, input.placesById)
       );
     })
-    .sort(
-      (a, b) =>
+    .sort((a, b) => {
+      const aSame = normCode && normalizeTripCode(a.trip_code) === normCode ? 0 : 1;
+      const bSame = normCode && normalizeTripCode(b.trip_code) === normCode ? 0 : 1;
+      if (aSame !== bSame) return aSame - bSame;
+      return (
         Math.abs(new Date(a.depart_at).getTime() - targetMs) -
-        Math.abs(new Date(b.depart_at).getTime() - targetMs),
-    )
+        Math.abs(new Date(b.depart_at).getTime() - targetMs)
+      );
+    })
     .slice(0, 3);
 }

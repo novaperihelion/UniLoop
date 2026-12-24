@@ -26,6 +26,8 @@ export async function createRideAction(input: {
   fare: number;
   note: string;
   womenOnly?: boolean;
+  tripCode?: string;
+  bags?: number;
 }): Promise<ActionResult<Ride>> {
   let departAt: string;
   try {
@@ -43,6 +45,8 @@ export async function createRideAction(input: {
     p_fare: input.fare,
     p_note: input.note.trim() || null,
     p_women_only: Boolean(input.womenOnly),
+    p_trip_code: input.tripCode?.trim() || null,
+    p_bags: typeof input.bags === "number" ? input.bags : 1,
   });
 
   if (error) return { ok: false, error: error.message };
@@ -52,14 +56,34 @@ export async function createRideAction(input: {
   return { ok: true, data: data as Ride };
 }
 
-export async function joinRideAction(rideId: string): Promise<ActionResult<Ride>> {
+export async function joinRideAction(rideId: string, bags = 1): Promise<ActionResult<Ride>> {
   const supabase = await createSupabaseServer();
-  const { data, error } = await supabase.rpc("join_ride", { p_ride: rideId });
+  const { data, error } = await supabase.rpc("join_ride", { p_ride: rideId, p_bags: bags });
   if (error) return { ok: false, error: error.message };
 
   revalidatePath("/");
   revalidatePath("/my-rides");
   return { ok: true, data: data as Ride };
+}
+
+export async function updateMyBagsAction(rideId: string, bags: number): Promise<ActionResult> {
+  const supabase = await createSupabaseServer();
+  const { error } = await supabase.rpc("update_my_bags", { p_ride: rideId, p_bags: bags });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/");
+  revalidatePath("/my-rides");
+  return { ok: true };
+}
+
+export async function markAtPickupAction(rideId: string): Promise<ActionResult> {
+  const supabase = await createSupabaseServer();
+  const { error } = await supabase.rpc("mark_at_pickup", { p_ride: rideId });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/");
+  revalidatePath("/my-rides");
+  return { ok: true };
 }
 
 export async function leaveRideAction(rideId: string): Promise<ActionResult> {

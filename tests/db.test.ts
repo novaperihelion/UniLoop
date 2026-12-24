@@ -472,6 +472,63 @@ describe("waitlist and demo admin tools", () => {
   });
 });
 
+describe("luggage, flight/train code, trust score & pickup check-in", () => {
+  it("tracks luggage total_bags, normalizes trip_code, computes completed_rides, and enforces pickup check-in window", async () => {
+    const owner = await t.makeUser("Trip Owner");
+    const rider = await t.makeUser("Trip Rider");
+
+    const [created] = await t.as<{ id: string; trip_code: string }>(
+      owner.id,
+      "select * from create_ride('campus', 'vtz-airport', now() + interval '4 hours', 4, 700, null, false, ' 6e-512 ', 2)",
+    );
+    expect(created.trip_code).toBe("6E-512");
+
+    await t.as(rider.id, "select join_ride($1, 2)", [created.id]);
+    const [feed1] = await t.as<{ total_bags: number; trip_code: string }>(
+      rider.id,
+      "select total_bags, trip_code from ride_feed where id = $1",
+      [created.id],
+    );
+    expect(feed1.total_bags).toBe(4);
+    expect(feed1.trip_code).toBe("6E-512");
+
+    // Rider updates their bags to 3 -> total_bags becomes 5 (SUV territory)
+    await t.as(rider.id, "select update_my_bags($1, 3)", [created.id]);
+    const [feed2] = await t.as<{ total_bags: number }>(
+      rider.id,
+      "select total_bags from ride_feed where id = $1",
+      [created.id],
+    );
+    expect(feed2.total_bags).toBe(5);
+
+    // Pickup check-in fails > 45 min before departure
+    await expect(t.as(rider.id, "select mark_at_pickup($1)", [created.id])).rejects.toThrow(/45 minutes/);
+
+    // Move inside 20 min before departure -> check-in succeeds and notifies owner
+    await t.admin("update rides set depart_at = now() + interval '20 minutes' where id = $1", [created.id]);
+    await t.as(rider.id, "select mark_at_pickup($1)", [created.id]);
+    const members = await t.as<{ user_id: string; bags: number; at_pickup_at: string | null }>(
+      owner.id,
+      "select user_id, bags, at_pickup_at from get_ride_members($1)",
+      [created.id],
+    );
+    const riderRow = members.find((m) => m.user_id === rider.id)!;
+    expect(riderRow.bags).toBe(3);
+    expect(riderRow.at_pickup_at).not.toBeNull();
+
+    const pickupAlerts = await t.admin(
+      "select kind from notifications where user_id = $1 and ride_id = $2 and kind = 'AT_PICKUP'",
+      [owner.id, created.id],
+    );
+    expect(pickupAlerts).toHaveLength(1);
+
+    // Completing the ride increments completed_rides trust count
+    await t.admin("update rides set status = 'COMPLETED' where id = $1", [created.id]);
+    const [prof] = await t.as<{ completed_rides: number }>(rider.id, "select completed_rides from get_my_profile()");
+    expect(prof.completed_rides).toBe(1);
+  });
+});
+
 describe("demo seed", () => {
   it("reseed_demo_data builds a demo world", async () => {
     for (const name of ["asha", "rohan", "priya", "kabir", "meera", "arjun", "admin"]) {
