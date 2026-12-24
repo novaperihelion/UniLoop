@@ -11,12 +11,12 @@ export default function FeedLoading() {
 
       <div className="h-28 animate-pulse rounded-[24px] border border-[var(--border)] bg-[var(--surface)]" />
 
-      <div className="columns-2 gap-3.5 md:columns-3 lg:columns-4">
+      <div className="columns-2 gap-3 sm:gap-4 md:columns-3 lg:columns-4">
         {[170, 210, 155, 195, 180, 165, 200, 160].map((h, i) => (
           <div
             key={i}
             style={{ height: h }}
-            className="mb-3.5 break-inside-avoid animate-pulse rounded-[24px] border border-[var(--border)] bg-[var(--surface)]"
+            className="mb-3 break-inside-avoid animate-pulse rounded-[22px] border border-[var(--border)] bg-[var(--surface)] sm:mb-4 sm:rounded-[24px]"
           />
         ))}
       </div>

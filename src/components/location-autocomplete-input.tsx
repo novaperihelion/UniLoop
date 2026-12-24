@@ -206,7 +206,7 @@ export function LocationAutocompleteInput({
             onChangeText(next);
           }}
           placeholder={placeholder}
-          className="h-12 w-full bg-transparent px-3.5 text-sm font-medium text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none"
+          className="h-12 w-full bg-transparent px-3.5 text-base font-medium text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none sm:text-sm"
         />
         {displayText && (
           <button
@@ -219,7 +219,7 @@ export function LocationAutocompleteInput({
               onChangeText("");
               setFocused(true);
             }}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs text-[var(--ink-muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs text-[var(--ink-muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]"
           >
             ✕
           </button>

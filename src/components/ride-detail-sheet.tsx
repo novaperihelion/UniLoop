@@ -79,7 +79,8 @@ function RideDetailBody({
   onReportMember,
 }: Omit<RideDetailSheetProps, "ride"> & { ride: Ride | MyRide }) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"details" | "chat">("details");
+  const [activeTab, setActiveTab] = useState<"overview" | "cab" | "chat">("overview");
+  const [showLivePrices, setShowLivePrices] = useState(false);
   const [members, setMembers] = useState<RideMember[] | null>(null);
   const [messages, setMessages] = useState<RideMessage[] | null>(null);
   const [messageCount, setMessageCount] = useState<number>(0);
@@ -113,7 +114,6 @@ function RideDetailBody({
   const minsLeft = minutesUntil(ride.depart_at);
   const loadingMembers = isMember && members === null;
 
-  // Derived flags if this is a MyRide or from members list
   const myMemberRow = members?.find((m) => m.user_id === currentUserId);
   const needsTimeAccept =
     ("needs_time_accept" in ride && ride.needs_time_accept) ||
@@ -159,9 +159,12 @@ function RideDetailBody({
     ? members.reduce((acc, m) => acc + (m.bags ?? 0), 0)
     : (ride.total_bags ?? 0);
   const cabFit = cabFitFor(ride.seats_total, totalBagsNow);
+  const perHeadNow = shareFor(ride.est_fare, displayMembersCount);
+  const pendingConfirmPayments = isCreator
+    ? (members ?? []).filter((m) => !m.is_creator && m.paid_at && !m.paid_confirmed_at).length
+    : 0;
 
   function handleJoin() {
-    if (!ride) return;
     setError(null);
     startTransition(async () => {
       const res = await joinRideAction(ride.id, joinBags);
@@ -284,7 +287,6 @@ function RideDetailBody({
   }
 
   function handleLeave() {
-    if (!ride) return;
     setError(null);
     startTransition(async () => {
       const res = await leaveRideAction(ride.id);
@@ -298,7 +300,6 @@ function RideDetailBody({
   }
 
   function handleCancel() {
-    if (!ride) return;
     if (!window.confirm("Cancel this ride for everyone?")) return;
     setError(null);
     startTransition(async () => {
@@ -313,7 +314,6 @@ function RideDetailBody({
   }
 
   function handleConfirmSeat() {
-    if (!ride) return;
     setError(null);
     startTransition(async () => {
       const res = await confirmSeatAction(ride.id);
@@ -328,7 +328,6 @@ function RideDetailBody({
   }
 
   function handleAcceptTime() {
-    if (!ride) return;
     setError(null);
     startTransition(async () => {
       const res = await acceptTimeChangeAction(ride.id);
@@ -344,7 +343,6 @@ function RideDetailBody({
 
   function handleUpdateTime(e: React.FormEvent) {
     e.preventDefault();
-    if (!ride) return;
     setError(null);
     startTransition(async () => {
       const res = await updateRideTimeAction(ride.id, newDate, newTime);
@@ -376,7 +374,6 @@ function RideDetailBody({
   }
 
   async function handleCopyLink() {
-    if (!ride) return;
     const url = `${window.location.origin}/?ride=${ride.id}`;
     try {
       await navigator.clipboard.writeText(url);
@@ -388,7 +385,6 @@ function RideDetailBody({
   }
 
   function handleShareWhatsApp() {
-    if (!ride) return;
     const url = `${window.location.origin}/?ride=${ride.id}`;
     const seatsMsg =
       ride.seats_left > 0
@@ -405,9 +401,7 @@ function RideDetailBody({
   }
 
   async function handleCopySplit() {
-    if (!ride) return;
-    const perPerson = shareFor(ride.est_fare, displayMembersCount);
-    const summary = `UniLoop Cab Split · ${fromShort} → ${toShort} (${formatWhen(ride.depart_at)}) · Total ${rupees(ride.est_fare)} ÷ ${displayMembersCount} = ~${rupees(perPerson)}/person`;
+    const summary = `UniLoop Cab Split · ${fromShort} → ${toShort} (${formatWhen(ride.depart_at)}) · Total ${rupees(ride.est_fare)} ÷ ${displayMembersCount} = ~${rupees(perHeadNow)}/person`;
     try {
       await navigator.clipboard.writeText(summary);
       setSplitCopied(true);
@@ -418,7 +412,6 @@ function RideDetailBody({
   }
 
   function handleToggleWaitlist() {
-    if (!ride) return;
     setError(null);
     startTransition(async () => {
       const res = waitlisted
@@ -433,34 +426,66 @@ function RideDetailBody({
     });
   }
 
+  const coRidersToSettle = (members ?? []).filter((m) => !m.is_creator);
+
   return (
     <BottomSheet
       open={Boolean(ride)}
       onClose={onClose}
       title={`${fromShort} → ${toShort}`}
-      subtitle={`${formatWhen(ride.depart_at)} (${relativeFromNow(ride.depart_at)})`}
+      subtitle={`${formatWhen(ride.depart_at)} · ${relativeFromNow(ride.depart_at)}`}
     >
-      <div className="space-y-5">
-        {/* Member segmented tabs: Details vs Group Chat */}
+      <div className="space-y-4">
+        {/* Member segmented navigation: 3 focused, clutter-free tabs */}
         {isMember && (
-          <div className="grid grid-cols-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-1">
+          <div
+            role="tablist"
+            aria-label="Ride sections"
+            className="grid grid-cols-3 gap-1 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-1"
+          >
             <button
               type="button"
-              onClick={() => setActiveTab("details")}
-              className={`h-9 rounded-xl text-xs font-semibold transition ${
-                activeTab === "details" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+              role="tab"
+              aria-selected={activeTab === "overview"}
+              onClick={() => setActiveTab("overview")}
+              className={`h-10 rounded-xl text-xs font-semibold transition ${
+                activeTab === "overview" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
               }`}
             >
-              Ride details
+              Overview
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab("chat")}
-              className={`flex h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition ${
-                activeTab === "chat" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+              role="tab"
+              aria-selected={activeTab === "cab"}
+              onClick={() => setActiveTab("cab")}
+              className={`flex h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition ${
+                activeTab === "cab" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
               }`}
             >
-              <span>Group chat</span>
+              <span>Cab &amp; Pay</span>
+              {(pendingConfirmPayments > 0 || privateDetails.cab_plate) && (
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    pendingConfirmPayments > 0
+                      ? "bg-[var(--accent)]"
+                      : activeTab === "cab"
+                        ? "bg-[var(--success-soft)]"
+                        : "bg-[var(--success)]"
+                  }`}
+                />
+              )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "chat"}
+              onClick={() => setActiveTab("chat")}
+              className={`flex h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition ${
+                activeTab === "chat" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              }`}
+            >
+              <span>Chat</span>
               {messageCount > 0 && (
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
@@ -476,6 +501,14 @@ function RideDetailBody({
           </div>
         )}
 
+        {/* Global error alert */}
+        {error && (
+          <div role="alert" className="rounded-2xl bg-[var(--danger-soft)] px-4 py-3 text-xs font-medium text-[var(--danger)]">
+            {error}
+          </div>
+        )}
+
+        {/* TAB 3: PRIVATE GROUP CHAT */}
         {isMember && activeTab === "chat" ? (
           messages === null || members === null ? (
             <div className="space-y-2.5">
@@ -492,653 +525,409 @@ function RideDetailBody({
               onMessageCountChange={setMessageCount}
             />
           )
-        ) : (
-          <>
-        {/* HER Mode (Women-only) badge */}
-        {ride.women_only && (
-          <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--her-border)] bg-[var(--her-soft)] px-4 py-3 text-[var(--her)]">
-            <span className="rounded-full bg-[var(--her)] px-2 py-0.5 text-[10px] font-bold tracking-wider text-white">
-              HER
-            </span>
-            <p className="text-xs font-semibold">
-              Women-only ride — only female students can view and join this cab pool.
-            </p>
-          </div>
-        )}
-
-        {/* Join success banner with spring animation */}
-        <AnimatePresence>
-          {justJoined && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.92 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-              className="flex items-center gap-3 rounded-2xl bg-[var(--success-soft)] px-4 py-3 text-[var(--success)]"
-            >
-              <motion.span
-                initial={{ scale: 0.4, rotate: -20 }}
-                animate={{ scale: 1, rotate: 0 }}
-                transition={{ type: "spring", stiffness: 420, damping: 20 }}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--success)] text-sm font-bold text-white"
-              >
-                ✓
-              </motion.span>
-              <div>
-                <p className="text-sm font-bold">You&apos;re in!</p>
-                <p className="text-xs">Co-rider phone numbers are unlocked below.</p>
+        ) : isMember && activeTab === "cab" ? (
+          /* TAB 2: CAB DETAILS, SAFETY CARD, LIVE APPS & UPI SPLIT */
+          <div className="space-y-4">
+            {cabSaved && (
+              <div className="rounded-2xl bg-[var(--success-soft)] px-4 py-3 text-xs font-semibold text-[var(--success)]">
+                Cab details &amp; UPI saved — also kept permanently in My Rides history.
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Action-needed banners (Time changed / Confirm seat) */}
-        {isMember && isActive && needsTimeAccept && (
-          <div className="rounded-2xl border border-[var(--warning)]/30 bg-[var(--warning-soft)] p-4">
-            <p className="text-sm font-bold text-[var(--warning)]">Departure time changed</p>
-            <p className="mt-1 text-xs text-[var(--ink)]">
-              The owner moved this ride to <strong>{formatWhen(ride.depart_at)}</strong>. Please accept the new time or leave the ride.
-            </p>
-            <div className="mt-3 flex gap-2">
-              <motion.button
-                type="button"
-                disabled={pending}
-                whileTap={{ scale: 0.98 }}
-                onClick={handleAcceptTime}
-                className="h-10 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
-              >
-                Accept new time
-              </motion.button>
-              <button
-                type="button"
-                disabled={pending}
-                onClick={handleLeave}
-                className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold"
-              >
-                Leave
-              </button>
-            </div>
-          </div>
-        )}
-
-        {isMember && isActive && !needsTimeAccept && needsConfirm && (
-          <div className="rounded-2xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-4">
-            <p className="text-sm font-bold text-[var(--accent)]">Confirm your seat</p>
-            <p className="mt-1 text-xs text-[var(--ink)]">
-              Departure is within 3 hours. Confirm now or your seat will be automatically released 2 hours before departure.
-            </p>
-            <motion.button
-              type="button"
-              disabled={pending}
-              whileTap={{ scale: 0.98 }}
-              onClick={handleConfirmSeat}
-              className="mt-3 h-10 w-full rounded-xl bg-[var(--accent)] text-xs font-semibold text-white hover:bg-[var(--accent-hover)]"
-            >
-              Yes, I&apos;m still coming
-            </motion.button>
-          </div>
-        )}
-
-        {/* Final 45-min Pickup Gate Check-In banner */}
-        {canCheckInPickup && (
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--success)]/35 bg-[var(--success-soft)] px-4 py-3">
-            <div>
-              <p className="text-xs font-bold text-[var(--success)]">
-                {iAmAtPickup ? "You checked in at the pickup gate ✓" : "Heading out now?"}
-              </p>
-              <p className="text-[11px] text-[var(--ink-muted)]">
-                {iAmAtPickup
-                  ? "Co-riders can see you're ready for boarding."
-                  : "Let co-riders know you're at the gate in 1 tap."}
-              </p>
-            </div>
-            {!iAmAtPickup && (
-              <motion.button
-                type="button"
-                disabled={pending}
-                whileTap={{ scale: 0.96 }}
-                onClick={handleMarkAtPickup}
-                className="shrink-0 rounded-xl bg-[var(--success)] px-3.5 py-2 text-xs font-semibold text-white"
-              >
-                I&apos;m at gate ✓
-              </motion.button>
             )}
-          </div>
-        )}
 
-        {/* Route & Fare summary */}
-        <div className="rounded-2xl bg-[var(--bg)] p-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="space-y-1 text-xs text-[var(--ink-muted)]">
-              <p>
-                <span className="font-semibold text-[var(--ink)]">From:</span> {fromName}
-              </p>
-              <p>
-                <span className="font-semibold text-[var(--ink)]">To:</span> {toName}
-              </p>
-            </div>
-            {ride.trip_code && (
-              <span className="rounded-full bg-[var(--ink)] px-2.5 py-1 text-[11px] font-bold tracking-wide text-white">
-                {formatTripCode(ride.trip_code)}
-              </span>
-            )}
-          </div>
-
-          <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[var(--border)] pt-3 text-center">
-            <div>
-              <p className="text-[11px] text-[var(--ink-muted)]">Total cab</p>
-              <p className="text-sm font-bold">{rupees(ride.est_fare)}</p>
-            </div>
-            <div>
-              <p className="text-[11px] text-[var(--ink-muted)]">Seats</p>
-              <p className="text-sm font-bold">
-                {displayMembersCount} / {ride.seats_total}
-              </p>
-            </div>
-            <div>
-              <p className="text-[11px] text-[var(--ink-muted)]">Your share</p>
-              <p className="text-sm font-bold text-[var(--accent)]">
-                ~{rupees(isMember ? shareFor(ride.est_fare, displayMembersCount) : ride.share_if_join)}
-              </p>
-            </div>
-          </div>
-
-          {/* Live Boot-Space / Luggage Fit Meter */}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3 text-[11px]">
-            <span className="text-[var(--ink-muted)]">
-              🧳 Luggage: <strong className="text-[var(--ink)]">{totalBagsNow} large bag{totalBagsNow === 1 ? "" : "s"}</strong>
-            </span>
-            <span
-              className={`rounded-full px-2.5 py-0.5 font-bold ${
-                cabFit.needsSuv
-                  ? "bg-[var(--warning-soft)] text-[var(--warning)]"
-                  : "bg-[var(--success-soft)] text-[var(--success)]"
-              }`}
-            >
-              {cabFit.label}
-            </span>
-          </div>
-
-          {/* Member 1-tap bag count adjustment */}
-          {isMember && isActive && myMemberRow && (
-            <div className="mt-2.5 flex items-center justify-between gap-2">
-              <span className="text-[11px] text-[var(--ink-muted)]">Your bags:</span>
-              <div className="flex gap-1">
-                {BAG_OPTIONS.map((opt) => (
+            {/* Booked Cab & Family Safety Card */}
+            <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-[var(--ink)]">Booked cab &amp; safety</h3>
+                {isCreator && !editingCab && ride.status !== "CANCELLED" && (
                   <button
-                    key={opt.value}
                     type="button"
-                    disabled={pending}
-                    onClick={() => handleUpdateMyBags(opt.value)}
-                    className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
-                      myMemberRow.bags === opt.value
-                        ? "bg-[var(--ink)] text-white"
-                        : "bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                    }`}
+                    onClick={() => setEditingCab(true)}
+                    className="min-h-9 rounded-xl bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--accent)] border border-[var(--border)]"
                   >
-                    {opt.short}
+                    {privateDetails.cab_plate || privateDetails.payer_upi ? "Edit" : "+ Add plate & UPI"}
                   </button>
-                ))}
+                )}
               </div>
-            </div>
-          )}
 
-          {routeEstimate && (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3 text-[11px] text-[var(--ink-muted)]">
-              <span>
-                <strong className="text-[var(--ink)]">{routeEstimate.distanceKm.toFixed(1)} km</strong> ·{" "}
-                <strong className="text-[var(--ink)]">{formatDurationMin(routeEstimate.durationMin)}</strong> in live traffic
-              </span>
-              <span>Est. ~{rupees(routeEstimate.suggestedFare)} · Google Maps</span>
-            </div>
-          )}
-        </div>
+              {editingCab && isCreator ? (
+                <form onSubmit={handleSaveCabAndUpi} className="space-y-3">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      maxLength={20}
+                      value={cabPlateInput}
+                      onChange={(e) => setCabPlateInput(e.target.value.toUpperCase())}
+                      placeholder="Plate (e.g. AP 31 TV 4821)"
+                      className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-base font-semibold uppercase outline-none focus:border-[var(--accent)] sm:text-sm"
+                    />
+                    <input
+                      type="text"
+                      maxLength={60}
+                      value={cabModelInput}
+                      onChange={(e) => setCabModelInput(e.target.value)}
+                      placeholder="Car (e.g. White Swift Dzire)"
+                      className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-base outline-none focus:border-[var(--accent)] sm:text-sm"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={payerUpiInput}
+                    onChange={(e) => setPayerUpiInput(e.target.value)}
+                    placeholder="Your UPI ID for fare split (e.g. name@okaxis)"
+                    className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-base outline-none focus:border-[var(--accent)] sm:text-sm"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={pending}
+                      className="h-11 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
+                    >
+                      {pending ? "Saving…" : "Save to ride & history"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingCab(false)}
+                      className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  {privateDetails.cab_plate || privateDetails.cab_model ? (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold tracking-wide text-[var(--ink)]">
+                          🚕 {privateDetails.cab_plate ?? "Cab logged"}
+                        </p>
+                        {privateDetails.cab_model && (
+                          <p className="truncate text-xs text-[var(--ink-muted)]">{privateDetails.cab_model}</p>
+                        )}
+                      </div>
+                      <span className="shrink-0 rounded-full bg-[var(--success-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--success)]">
+                        In history
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
+                      {isCreator
+                        ? "Log your cab number plate & UPI ID once booked. It stays saved in My Rides history for everyone."
+                        : "The ride owner hasn't logged the cab plate yet."}
+                    </p>
+                  )}
 
-        {/* Pre-filled Uber / Rapido / Google Maps deep-link buttons */}
-        <ExternalRideLinksBar
-          fromPlace={ride.from_place}
-          toPlace={ride.to_place}
-          fromObj={placesById[ride.from_place]}
-          toObj={placesById[ride.to_place]}
-          estimate={routeEstimate}
-        />
-
-        {fareSaved && (
-          <div className="rounded-2xl bg-[var(--success-soft)] px-4 py-3 text-xs font-semibold text-[var(--success)]">
-            Fare updated! Co-riders have been notified of the new split.
-          </div>
-        )}
-
-        {cabSaved && (
-          <div className="rounded-2xl bg-[var(--success-soft)] px-4 py-3 text-xs font-semibold text-[var(--success)]">
-            Cab details &amp; UPI saved (also stored permanently in My Rides history).
-          </div>
-        )}
-
-        {/* Member-only Cab Details, Family Safety Card & 1-Tap UPI Split */}
-        {isMember && ride.status !== "CANCELLED" && (
-          <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)]">
-                Cab Details, Safety Card &amp; UPI Split
-              </p>
-              {isCreator && !editingCab && (
-                <button
-                  type="button"
-                  onClick={() => setEditingCab(true)}
-                  className="text-xs font-semibold text-[var(--accent)] hover:underline"
-                >
-                  {privateDetails.cab_plate || privateDetails.payer_upi ? "Edit cab / UPI" : "+ Add cab plate & UPI"}
-                </button>
+                  {ride.status !== "CANCELLED" && (
+                    <button
+                      type="button"
+                      onClick={handleShareSafetyCard}
+                      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                    >
+                      <span>🛡️ Share Safety Card to Family (WhatsApp)</span>
+                    </button>
+                  )}
+                </>
               )}
             </div>
 
-            {editingCab && isCreator ? (
-              <form onSubmit={handleSaveCabAndUpi} className="space-y-2.5">
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    maxLength={20}
-                    value={cabPlateInput}
-                    onChange={(e) => setCabPlateInput(e.target.value.toUpperCase())}
-                    placeholder="Plate: AP 31 TV 4821"
-                    className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold uppercase outline-none focus:border-[var(--accent)]"
-                  />
-                  <input
-                    type="text"
-                    maxLength={60}
-                    value={cabModelInput}
-                    onChange={(e) => setCabModelInput(e.target.value)}
-                    placeholder="Car: White Swift Dzire"
-                    className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs outline-none focus:border-[var(--accent)]"
-                  />
-                </div>
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={payerUpiInput}
-                  onChange={(e) => setPayerUpiInput(e.target.value)}
-                  placeholder="Your UPI ID for co-rider split (e.g. name@okaxis)"
-                  className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs outline-none focus:border-[var(--accent)]"
-                />
-                <div className="flex gap-2">
-                  <button
-                    type="submit"
-                    disabled={pending}
-                    className="h-9 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
-                  >
-                    {pending ? "Saving…" : "Save to ride & history"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditingCab(false)}
-                    className="h-9 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div className="space-y-2.5">
-                {privateDetails.cab_plate || privateDetails.cab_model ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--bg)] px-3 py-2.5 text-xs">
-                    <div>
-                      <span className="font-bold tracking-wide text-[var(--ink)]">
-                        🚕 {privateDetails.cab_plate ?? "Cab logged"}
-                      </span>
-                      {privateDetails.cab_model && (
-                        <span className="ml-1.5 text-[var(--ink-muted)]">· {privateDetails.cab_model}</span>
-                      )}
-                    </div>
-                    <span className="rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--success)]">
-                      Saved in history
-                    </span>
+            {/* Fare Split & 1-Tap UPI Settlement */}
+            {ride.status !== "CANCELLED" && (
+              <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-[var(--ink)]">Fare split &amp; UPI</h3>
+                    <p className="text-xs text-[var(--ink-muted)]">
+                      {rupees(ride.est_fare)} ÷ {displayMembersCount} ={" "}
+                      <strong className="text-[var(--accent)]">~{rupees(perHeadNow)}/person</strong>
+                    </p>
                   </div>
-                ) : (
-                  <p className="text-xs text-[var(--ink-muted)]">
-                    {isCreator
-                      ? "Once you book the cab, log its vehicle plate & your UPI ID so co-riders can share a Safety Card and settle in 1 tap."
-                      : "Waiting for the ride owner to log the booked cab number plate & UPI ID."}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={handleShareSafetyCard}
-                    className="flex h-10 flex-1 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                    onClick={handleCopySplit}
+                    className="h-9 rounded-xl bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--border)]"
                   >
-                    🛡️ Share Safety Card to Family
+                    {splitCopied ? "Copied!" : "Copy split"}
                   </button>
-
-                  {!isCreator && privateDetails.payer_upi && (
-                    <a
-                      href={buildUpiLink({
-                        upiId: privateDetails.payer_upi,
-                        payeeName: ride.creator_name ?? "UniLoop Rider",
-                        amount: shareFor(ride.est_fare, displayMembersCount),
-                        note: `UniLoop ${fromShort} to ${toShort}`,
-                      })}
-                      className="flex h-10 flex-1 items-center justify-center rounded-xl bg-[var(--accent)] px-3 text-xs font-semibold text-white transition hover:bg-[var(--accent-hover)]"
-                    >
-                      Pay {rupees(shareFor(ride.est_fare, displayMembersCount))} via UPI
-                    </a>
-                  )}
                 </div>
 
-                {/* Co-rider payment settlement button */}
-                {!isCreator && myMemberRow && (
-                  <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--bg)] px-3 py-2 text-xs">
-                    <span className="text-[var(--ink-muted)]">
-                      {myMemberRow.paid_confirmed_at
-                        ? "Your split is settled & confirmed ✓"
-                        : myMemberRow.paid_at
-                          ? "Marked paid — waiting for owner confirmation"
-                          : `Your share: ~${rupees(shareFor(ride.est_fare, displayMembersCount))}`}
-                    </span>
-                    {!myMemberRow.paid_at && !myMemberRow.paid_confirmed_at && (
+                {/* Co-rider 1-tap UPI & "I paid" */}
+                {!isCreator && (
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    {privateDetails.payer_upi && (
+                      <a
+                        href={buildUpiLink({
+                          upiId: privateDetails.payer_upi,
+                          payeeName: ride.creator_name ?? "UniLoop Rider",
+                          amount: perHeadNow,
+                          note: `UniLoop ${fromShort} to ${toShort}`,
+                        })}
+                        className="flex h-11 flex-1 items-center justify-center rounded-xl bg-[var(--accent)] px-4 text-xs font-semibold text-white transition hover:bg-[var(--accent-hover)]"
+                      >
+                        Pay {rupees(perHeadNow)} via UPI
+                      </a>
+                    )}
+                    {myMemberRow && !myMemberRow.paid_at && !myMemberRow.paid_confirmed_at && (
                       <button
                         type="button"
                         disabled={pending}
                         onClick={handleMarkFarePaid}
-                        className="shrink-0 rounded-lg bg-[var(--ink)] px-2.5 py-1 text-[11px] font-semibold text-white"
+                        className="flex h-11 flex-1 items-center justify-center rounded-xl bg-[var(--ink)] px-4 text-xs font-semibold text-white"
                       >
-                        I paid ✓
+                        Mark as paid ✓
                       </button>
                     )}
                   </div>
                 )}
+
+                {!isCreator && myMemberRow && (myMemberRow.paid_at || myMemberRow.paid_confirmed_at) && (
+                  <p className="rounded-xl bg-[var(--success-soft)] px-3.5 py-2.5 text-xs font-semibold text-[var(--success)]">
+                    {myMemberRow.paid_confirmed_at
+                      ? "Your split is settled & confirmed by the owner ✓"
+                      : "Marked as paid — waiting for owner confirmation."}
+                  </p>
+                )}
+
+                {/* Clean settlement status checklist */}
+                {coRidersToSettle.length > 0 && (
+                  <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--bg)]">
+                    {coRidersToSettle.map((m) => (
+                      <li key={m.user_id} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold text-[var(--ink)]">
+                            {m.full_name}
+                            {m.user_id === currentUserId ? " (you)" : ""}
+                          </p>
+                          <p className="text-[11px] text-[var(--ink-muted)]">
+                            {m.paid_confirmed_at
+                              ? "Settled ✓"
+                              : m.paid_at
+                                ? "Marked paid"
+                                : "Pending"}
+                          </p>
+                        </div>
+
+                        {isCreator && !m.paid_confirmed_at ? (
+                          <button
+                            type="button"
+                            disabled={pending}
+                            onClick={() => handleConfirmFareReceived(m.user_id)}
+                            className="h-9 shrink-0 rounded-xl bg-[var(--success-soft)] px-3 text-xs font-semibold text-[var(--success)] hover:bg-[var(--success)] hover:text-white"
+                          >
+                            Confirm paid ✓
+                          </button>
+                        ) : (
+                          <span
+                            className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                              m.paid_confirmed_at
+                                ? "bg-[var(--success-soft)] text-[var(--success)]"
+                                : m.paid_at
+                                  ? "bg-[var(--warning-soft)] text-[var(--warning)]"
+                                  : "bg-[var(--surface-muted)] text-[var(--ink-muted)]"
+                            }`}
+                          >
+                            {m.paid_confirmed_at ? "Paid ✓" : m.paid_at ? "Sent" : "Due"}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
-          </div>
-        )}
 
-        {/* Note */}
-        {ride.note && (
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">Note from creator</p>
-            <p className="mt-1 text-sm text-[var(--ink)]">{ride.note}</p>
-          </div>
-        )}
-
-        {/* Co-riders section (phone numbers only if member) */}
-        <div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold">Co-riders ({displayMembersCount})</h3>
-            <div className="flex items-center gap-2">
-              {isMember && (
-                <button
-                  type="button"
-                  onClick={handleCopySplit}
-                  className="rounded-lg bg-[var(--surface-muted)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)] hover:bg-[var(--border)]"
-                >
-                  {splitCopied ? "Split copied!" : "Copy UPI split"}
-                </button>
-              )}
-              {isActive && (
-                <button
-                  type="button"
-                  onClick={handleShareWhatsApp}
-                  className="rounded-lg bg-[var(--success-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--success)] hover:opacity-90"
-                >
-                  WhatsApp invite
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className="text-xs font-semibold text-[var(--accent)] hover:underline"
-              >
-                {copied ? "Copied!" : "Copy link"}
-              </button>
-            </div>
-          </div>
-
-          {!isMember ? (
-            <div className="mt-2 rounded-2xl border border-dashed border-[var(--border)] bg-[var(--bg)] p-4 text-center">
-              <p className="text-xs font-medium text-[var(--ink-muted)]">
-                Posted by <strong className="text-[var(--ink)]">{ride.creator_name ?? "Student"}</strong>. Join this ride to unlock co-rider phone numbers and the ride group chat.
-              </p>
-            </div>
-          ) : loadingMembers ? (
-            <div className="mt-2 space-y-2">
-              <div className="h-14 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
-              <div className="h-14 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
-            </div>
-          ) : (
-            <ul className="mt-2 space-y-2">
-              {(members ?? []).map((m) => (
-                <li
-                  key={m.user_id}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-sm font-semibold">
-                        {m.full_name}
-                        {m.user_id === currentUserId ? " (you)" : ""}
-                      </span>
-                      {m.is_creator && (
-                        <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-bold text-[var(--ink-muted)]">
-                          Owner
-                        </span>
-                      )}
-                      {m.confirmed && (
-                        <span className="rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--success)]">
-                          Confirmed
-                        </span>
-                      )}
-                      {m.at_pickup_at && (
-                        <span className="rounded-full bg-[var(--success)] px-2 py-0.5 text-[10px] font-bold text-white">
-                          At gate ✓
-                        </span>
-                      )}
-                      {m.completed_rides > 0 && m.no_show_count === 0 && (
-                        <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)]">
-                          {m.completed_rides} trip{m.completed_rides === 1 ? "" : "s"} · 0 no-shows
-                        </span>
-                      )}
-                      <span className="rounded-full bg-[var(--bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-muted)]">
-                        🧳 {m.bags}
-                      </span>
-                      {!m.is_creator && m.paid_confirmed_at && (
-                        <span className="rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--success)]">
-                          Paid ✓
-                        </span>
-                      )}
-                      {!m.is_creator && m.paid_at && !m.paid_confirmed_at && (
-                        <span className="rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--warning)]">
-                          Marked paid
-                        </span>
-                      )}
-                      {m.no_show_count > 0 && (
-                        <span className="rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--warning)]">
-                          {m.no_show_count} no-show
-                        </span>
-                      )}
-                    </div>
-                    <a
-                      href={`tel:+91${m.phone}`}
-                      className="mt-0.5 inline-block text-xs font-semibold text-[var(--accent)] hover:underline"
-                    >
-                      +91 {m.phone}
-                    </a>
-                  </div>
-
-                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-                    {isCreator && m.user_id !== currentUserId && !m.paid_confirmed_at && (
-                      <button
-                        type="button"
-                        disabled={pending}
-                        onClick={() => handleConfirmFareReceived(m.user_id)}
-                        className="rounded-xl bg-[var(--success-soft)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--success)] hover:bg-[var(--success)] hover:text-white"
-                      >
-                        Confirm paid ✓
-                      </button>
-                    )}
-                    {m.user_id !== currentUserId && (
-                      <a
-                        href={`https://wa.me/91${m.phone}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded-xl bg-[var(--surface-muted)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ink)] hover:bg-[var(--border)]"
-                      >
-                        WhatsApp
-                      </a>
-                    )}
-                    {m.user_id !== currentUserId && onReportMember && (
-                      <button
-                        type="button"
-                        onClick={() => onReportMember(ride.id, m)}
-                        title={canReportNoShow ? "Report member" : "Report issue (no-show unlocks near departure)"}
-                        className="rounded-xl border border-[var(--border)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ink-muted)] hover:border-[var(--danger)] hover:text-[var(--danger)]"
-                      >
-                        Report
-                      </button>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {/* Owner: Change time inline form */}
-        {isCreator && isActive && editingTime && (
-          <form onSubmit={handleUpdateTime} className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
-            <p className="text-xs font-semibold text-[var(--ink)]">
-              Change departure time (other members will be notified to re-accept)
-            </p>
-            <div className="grid grid-cols-2 gap-2.5">
-              <input
-                type="date"
-                required
-                value={newDate}
-                onChange={(e) => setNewDate(e.target.value)}
-                className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm"
-              />
-              <input
-                type="time"
-                required
-                value={newTime}
-                onChange={(e) => setNewTime(e.target.value)}
-                className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm"
-              />
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="submit"
-                disabled={pending}
-                className="h-10 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
-              >
-                {pending ? "Updating…" : "Save new time"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditingTime(false)}
-                className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        )}
-
-        {/* Owner: Update fare inline form */}
-        {isCreator && isActive && editingFare && (
-          <form onSubmit={handleUpdateFare} className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-[var(--ink)]">
-                Update estimated cab fare (₹)
-              </p>
-              {routeEstimate && (
-                <button
-                  type="button"
-                  onClick={() => setNewFare(routeEstimate.suggestedFare)}
-                  className="text-[11px] font-semibold text-[var(--accent)] hover:underline"
-                >
-                  Use Google Maps est. ({rupees(routeEstimate.suggestedFare)})
-                </button>
-              )}
-            </div>
-            <p className="text-[11px] text-[var(--ink-muted)]">
-              Checked Uber or Rapido? Update the whole-cab fare so everyone&apos;s per-head split stays accurate (~{rupees(shareFor(newFare || 0, displayMembersCount))}/person now).
-            </p>
-            <input
-              type="number"
-              min={50}
-              max={10000}
-              step={10}
-              required
-              value={newFare}
-              onChange={(e) => setNewFare(Number(e.target.value))}
-              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-semibold"
+            {/* Pre-filled Uber / Rapido / Google Maps links */}
+            <ExternalRideLinksBar
+              fromPlace={ride.from_place}
+              toPlace={ride.to_place}
+              fromObj={placesById[ride.from_place]}
+              toObj={placesById[ride.to_place]}
+              estimate={routeEstimate}
             />
-            <div className="flex gap-2">
-              <button
-                type="submit"
-                disabled={pending}
-                className="h-10 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
-              >
-                {pending ? "Saving…" : "Save fare"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditingFare(false)}
-                className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        )}
-
-        {error && (
-          <div role="alert" className="rounded-2xl bg-[var(--danger-soft)] px-4 py-3 text-xs font-medium text-[var(--danger)]">
-            {error}
           </div>
-        )}
+        ) : (
+          /* TAB 1: OVERVIEW (also the full clean view for non-members) */
+          <div className="space-y-4">
+            {/* HER Mode badge */}
+            {ride.women_only && (
+              <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--her-border)] bg-[var(--her-soft)] px-4 py-3 text-[var(--her)]">
+                <span className="rounded-full bg-[var(--her)] px-2 py-0.5 text-[10px] font-bold tracking-wider text-white">
+                  HER
+                </span>
+                <p className="text-xs font-semibold">Women-only ride — verified female co-riders only.</p>
+              </div>
+            )}
 
-        {/* Primary CTA footer */}
-        {isActive && (
-          <div className="space-y-2.5 pt-1">
-            {!isMember ? (
-              ride.status === "FULL" || ride.seats_left <= 0 ? (
-                <div className="space-y-2">
+            {/* Join success celebration */}
+            <AnimatePresence>
+              {justJoined && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.94 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex items-center gap-3 rounded-2xl bg-[var(--success-soft)] px-4 py-3 text-[var(--success)]"
+                >
+                  <motion.span
+                    initial={{ scale: 0.5, rotate: -20 }}
+                    animate={{ scale: 1, rotate: 0 }}
+                    transition={{ type: "spring", stiffness: 420, damping: 20 }}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--success)] text-sm font-bold text-white"
+                  >
+                    ✓
+                  </motion.span>
+                  <div>
+                    <p className="text-sm font-bold">You&apos;re in!</p>
+                    <p className="text-xs">Phone numbers, Cab &amp; Pay, and Group Chat are unlocked.</p>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Action-needed banners */}
+            {isMember && isActive && needsTimeAccept && (
+              <div className="rounded-2xl border border-[var(--warning)]/35 bg-[var(--warning-soft)] p-4">
+                <p className="text-sm font-bold text-[var(--warning)]">Departure time changed</p>
+                <p className="mt-1 text-xs text-[var(--ink)]">
+                  Moved to <strong>{formatWhen(ride.depart_at)}</strong>. Accept to keep your seat.
+                </p>
+                <div className="mt-3 flex gap-2">
                   <motion.button
                     type="button"
                     disabled={pending}
                     whileTap={{ scale: 0.98 }}
-                    onClick={handleToggleWaitlist}
-                    className={`flex h-12 w-full items-center justify-center rounded-2xl text-sm font-semibold transition disabled:opacity-50 ${
-                      waitlisted
-                        ? "border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                        : "bg-[var(--ink)] text-white hover:opacity-90"
-                    }`}
+                    onClick={handleAcceptTime}
+                    className="h-11 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
                   >
-                    {pending
-                      ? "Updating waitlist…"
-                      : waitlisted
-                        ? "On waitlist ✓ — Tap to leave"
-                        : "Ride full — Notify me if a seat opens"}
+                    Accept new time
                   </motion.button>
-                  <p className="text-center text-[11px] text-[var(--ink-muted)]">
-                    Unconfirmed seats are released automatically 2 hours before departure
-                    {ride.waitlist_count > 0 ? ` · ${ride.waitlist_count} waiting` : ""}.
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={handleLeave}
+                    className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold"
+                  >
+                    Leave
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isMember && isActive && !needsTimeAccept && needsConfirm && (
+              <div className="rounded-2xl border border-[var(--accent)]/35 bg-[var(--accent-soft)] p-4">
+                <p className="text-sm font-bold text-[var(--accent)]">Confirm your seat</p>
+                <p className="mt-1 text-xs text-[var(--ink)]">
+                  Leaving within 3 hours. Confirm now or your seat releases 2 hours before departure.
+                </p>
+                <motion.button
+                  type="button"
+                  disabled={pending}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={handleConfirmSeat}
+                  className="mt-3 h-11 w-full rounded-xl bg-[var(--accent)] text-xs font-semibold text-white hover:bg-[var(--accent-hover)]"
+                >
+                  Yes, I&apos;m still coming
+                </motion.button>
+              </div>
+            )}
+
+            {/* Final 45-min Pickup Gate Check-In */}
+            {canCheckInPickup && (
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--success)]/35 bg-[var(--success-soft)] px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[var(--success)]">
+                    {iAmAtPickup ? "Checked in at pickup gate ✓" : "At the pickup gate?"}
+                  </p>
+                  <p className="text-[11px] text-[var(--ink-muted)]">
+                    {iAmAtPickup ? "Co-riders can see you're ready." : "Tap once so everyone knows you're ready."}
                   </p>
                 </div>
-              ) : (
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2 rounded-2xl bg-[var(--bg)] px-3.5 py-2.5">
-                    <span className="text-xs font-semibold text-[var(--ink-muted)]">Your luggage:</span>
+                {!iAmAtPickup && (
+                  <motion.button
+                    type="button"
+                    disabled={pending}
+                    whileTap={{ scale: 0.96 }}
+                    onClick={handleMarkAtPickup}
+                    className="h-10 shrink-0 rounded-xl bg-[var(--success)] px-4 text-xs font-semibold text-white"
+                  >
+                    I&apos;m here ✓
+                  </motion.button>
+                )}
+              </div>
+            )}
+
+            {fareSaved && (
+              <div className="rounded-2xl bg-[var(--success-soft)] px-4 py-3 text-xs font-semibold text-[var(--success)]">
+                Fare updated! Co-riders have been notified of the new split.
+              </div>
+            )}
+
+            {/* Compact Route + Fare + Boot Space summary card */}
+            <div className="rounded-2xl bg-[var(--bg)] p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 space-y-1 text-xs text-[var(--ink-muted)]">
+                  <p>
+                    <span className="font-semibold text-[var(--ink)]">From:</span> {fromName}
+                  </p>
+                  <p>
+                    <span className="font-semibold text-[var(--ink)]">To:</span> {toName}
+                  </p>
+                </div>
+                {ride.trip_code && (
+                  <span className="shrink-0 rounded-full bg-[var(--ink)] px-2.5 py-1 text-[11px] font-bold tracking-wide text-white">
+                    {formatTripCode(ride.trip_code)}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-3.5 grid grid-cols-3 gap-2 border-t border-[var(--border)] pt-3 text-center">
+                <div>
+                  <p className="text-[11px] text-[var(--ink-muted)]">Whole cab</p>
+                  <p className="text-sm font-bold">{rupees(ride.est_fare)}</p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-[var(--ink-muted)]">Seats</p>
+                  <p className="text-sm font-bold">
+                    {displayMembersCount} / {ride.seats_total}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-[var(--ink-muted)]">Your share</p>
+                  <p className="text-sm font-bold text-[var(--accent)]">
+                    ~{rupees(isMember ? perHeadNow : ride.share_if_join)}
+                  </p>
+                </div>
+              </div>
+
+              {/* Luggage fit + Google Maps ETA */}
+              <div className="mt-3 space-y-2.5 border-t border-[var(--border)] pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-[var(--ink-muted)]">
+                    🧳 <strong className="text-[var(--ink)]">{totalBagsNow}</strong> large bag{totalBagsNow === 1 ? "" : "s"}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      cabFit.needsSuv
+                        ? "bg-[var(--warning-soft)] text-[var(--warning)]"
+                        : "bg-[var(--success-soft)] text-[var(--success)]"
+                    }`}
+                  >
+                    {cabFit.label}
+                  </span>
+                </div>
+
+                {isMember && isActive && myMemberRow && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-[var(--ink-muted)]">Your bags:</span>
                     <div className="flex gap-1.5">
                       {BAG_OPTIONS.map((opt) => (
                         <button
                           key={opt.value}
                           type="button"
-                          onClick={() => setJoinBags(opt.value)}
-                          className={`rounded-xl px-2.5 py-1 text-[11px] font-bold transition ${
-                            joinBags === opt.value
+                          disabled={pending}
+                          onClick={() => handleUpdateMyBags(opt.value)}
+                          className={`h-8 rounded-lg px-2.5 text-xs font-semibold transition ${
+                            myMemberRow.bags === opt.value
                               ? "bg-[var(--ink)] text-white"
                               : "border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]"
                           }`}
@@ -1148,76 +937,386 @@ function RideDetailBody({
                       ))}
                     </div>
                   </div>
-                  <motion.button
-                    type="button"
-                    disabled={pending}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={handleJoin}
-                    className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
-                  >
-                    {pending ? "Joining…" : `Join ride (~${rupees(ride.share_if_join)}/head)`}
-                  </motion.button>
-                </div>
-              )
-            ) : (
-              <div className="space-y-2">
-                {isCreator && !editingTime && !editingFare && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={() => setEditingTime(true)}
-                      className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
-                    >
-                      Change time
-                    </button>
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={() => {
-                        setNewFare(ride.est_fare);
-                        setEditingFare(true);
-                      }}
-                      className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
-                    >
-                      Update fare
-                    </button>
-                  </div>
                 )}
 
-                <div className="flex gap-2">
-                  <motion.button
-                    type="button"
-                    disabled={pending}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={handleLeave}
-                    className="h-11 flex-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--danger)] hover:text-[var(--danger)]"
-                  >
-                    {pending
-                      ? "Leaving…"
-                      : isCreator && displayMembersCount > 1
-                        ? "Leave (hand over ownership)"
-                        : isCreator
-                          ? "Leave & cancel ride"
-                          : "Leave ride"}
-                  </motion.button>
+                {routeEstimate && (
+                  <p className="text-[11px] text-[var(--ink-muted)]">
+                    <strong className="text-[var(--ink)]">{routeEstimate.distanceKm.toFixed(1)} km</strong> ·{" "}
+                    <strong className="text-[var(--ink)]">{formatDurationMin(routeEstimate.durationMin)}</strong> in traffic · Est. ~{rupees(routeEstimate.suggestedFare)} via Google Maps
+                  </p>
+                )}
+              </div>
+            </div>
 
-                  {isCreator && displayMembersCount > 1 && (
+            {/* Quick Saved Cab chip on Overview if logged (taps straight to Cab & Pay tab) */}
+            {isMember && privateDetails.cab_plate && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("cab")}
+                className="flex w-full items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3 text-left text-xs transition hover:border-[var(--accent)]"
+              >
+                <span className="truncate font-bold text-[var(--ink)]">
+                  🚕 {privateDetails.cab_plate}
+                  {privateDetails.cab_model ? ` · ${privateDetails.cab_model}` : ""}
+                </span>
+                <span className="shrink-0 font-semibold text-[var(--accent)]">Safety &amp; UPI →</span>
+              </button>
+            )}
+
+            {/* Note from creator */}
+            {ride.note && (
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">Note</p>
+                <p className="mt-1 text-sm leading-relaxed text-[var(--ink)]">{ride.note}</p>
+              </div>
+            )}
+
+            {/* Non-members: collapsible Uber / Rapido / Maps bar so Join CTA stays front & center */}
+            {!isMember && (
+              <div>
+                <button
+                  type="button"
+                  aria-expanded={showLivePrices}
+                  onClick={() => setShowLivePrices((v) => !v)}
+                  className="flex h-10 w-full items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 text-xs font-semibold text-[var(--ink)]"
+                >
+                  <span>Check live Uber / Rapido / Maps prices</span>
+                  <span className="text-[var(--ink-muted)]">{showLivePrices ? "Hide ▲" : "Show ▼"}</span>
+                </button>
+                {showLivePrices && (
+                  <div className="mt-2.5">
+                    <ExternalRideLinksBar
+                      fromPlace={ride.from_place}
+                      toPlace={ride.to_place}
+                      fromObj={placesById[ride.from_place]}
+                      toObj={placesById[ride.to_place]}
+                      estimate={routeEstimate}
+                      label=""
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Co-riders section — clean, uncluttered mobile cards */}
+            <div className="space-y-2.5">
+              <h3 className="text-sm font-bold">Co-riders ({displayMembersCount})</h3>
+
+              {!isMember ? (
+                <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--bg)] p-4 text-center">
+                  <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
+                    Posted by <strong className="text-[var(--ink)]">{ride.creator_name ?? "Student"}</strong>. Join to unlock co-rider phone numbers, UPI split, and private group chat.
+                  </p>
+                </div>
+              ) : loadingMembers ? (
+                <div className="space-y-2">
+                  <div className="h-16 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
+                  <div className="h-16 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
+                </div>
+              ) : (
+                <ul className="space-y-2.5">
+                  {(members ?? []).map((m) => (
+                    <li
+                      key={m.user_id}
+                      className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-sm font-bold text-[var(--ink)]">
+                              {m.full_name}
+                              {m.user_id === currentUserId ? " (you)" : ""}
+                            </span>
+                            {m.is_creator && (
+                              <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-bold text-[var(--ink-muted)]">
+                                Owner
+                              </span>
+                            )}
+                            {m.at_pickup_at ? (
+                              <span className="rounded-full bg-[var(--success)] px-2 py-0.5 text-[10px] font-bold text-white">
+                                At gate ✓
+                              </span>
+                            ) : m.confirmed ? (
+                              <span className="rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--success)]">
+                                Confirmed
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                            🧳 {m.bags} bag{m.bags === 1 ? "" : "s"}
+                            {m.completed_rides > 0 && m.no_show_count === 0
+                              ? ` · ✓ ${m.completed_rides} trip${m.completed_rides === 1 ? "" : "s"}`
+                              : ""}
+                            {m.no_show_count > 0 ? ` · ⚠ ${m.no_show_count} no-show` : ""}
+                          </p>
+                        </div>
+
+                        {m.user_id === currentUserId && (
+                          <span className="shrink-0 text-xs font-semibold text-[var(--ink-muted)]">
+                            +91 {m.phone}
+                          </span>
+                        )}
+                      </div>
+
+                      {m.user_id !== currentUserId && (
+                        <div className="mt-3 flex items-center gap-2">
+                          <a
+                            href={`tel:+91${m.phone}`}
+                            className="flex h-10 flex-1 items-center justify-center rounded-xl bg-[var(--accent-soft)] px-3 text-xs font-semibold text-[var(--accent)]"
+                          >
+                            Call
+                          </a>
+                          <a
+                            href={`https://wa.me/91${m.phone}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex h-10 flex-1 items-center justify-center rounded-xl bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)]"
+                          >
+                            WhatsApp
+                          </a>
+                          {onReportMember && (
+                            <button
+                              type="button"
+                              onClick={() => onReportMember(ride.id, m)}
+                              title={canReportNoShow ? "Report member" : "Report issue (no-show unlocks near departure)"}
+                              className="h-10 rounded-xl border border-[var(--border)] px-3 text-xs font-semibold text-[var(--ink-muted)] hover:border-[var(--danger)] hover:text-[var(--danger)]"
+                            >
+                              Report
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {/* Clean Share & Invite row */}
+            {isActive && (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleShareWhatsApp}
+                  className="h-10 rounded-xl bg-[var(--success-soft)] px-3 text-xs font-semibold text-[var(--success)] transition hover:opacity-90"
+                >
+                  WhatsApp invite
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--ink)]"
+                >
+                  {copied ? "Link copied ✓" : "Copy ride link"}
+                </button>
+              </div>
+            )}
+
+            {/* Owner: Change time inline form */}
+            {isCreator && isActive && editingTime && (
+              <form onSubmit={handleUpdateTime} className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+                <p className="text-xs font-semibold text-[var(--ink)]">
+                  Change departure time (co-riders will be asked to re-accept)
+                </p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <input
+                    type="date"
+                    required
+                    value={newDate}
+                    onChange={(e) => setNewDate(e.target.value)}
+                    className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base sm:text-sm"
+                  />
+                  <input
+                    type="time"
+                    required
+                    value={newTime}
+                    onChange={(e) => setNewTime(e.target.value)}
+                    className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base sm:text-sm"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={pending}
+                    className="h-11 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
+                  >
+                    {pending ? "Updating…" : "Save new time"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingTime(false)}
+                    className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Owner: Update fare inline form */}
+            {isCreator && isActive && editingFare && (
+              <form onSubmit={handleUpdateFare} className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-[var(--ink)]">Update cab fare (₹)</p>
+                  {routeEstimate && (
                     <button
                       type="button"
-                      disabled={pending}
-                      onClick={handleCancel}
-                      className="h-11 rounded-2xl bg-[var(--danger-soft)] px-4 text-xs font-semibold text-[var(--danger)]"
+                      onClick={() => setNewFare(routeEstimate.suggestedFare)}
+                      className="text-xs font-semibold text-[var(--accent)] hover:underline"
                     >
-                      Cancel all
+                      Use Maps est. ({rupees(routeEstimate.suggestedFare)})
                     </button>
                   )}
                 </div>
+                <input
+                  type="number"
+                  min={50}
+                  max={10000}
+                  step={10}
+                  required
+                  value={newFare}
+                  onChange={(e) => setNewFare(Number(e.target.value))}
+                  className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-base font-semibold sm:text-sm"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={pending}
+                    className="h-11 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
+                  >
+                    {pending ? "Saving…" : `Save (~${rupees(shareFor(newFare || 0, displayMembersCount))}/head)`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingFare(false)}
+                    className="h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Primary CTA footer */}
+            {isActive && (
+              <div className="space-y-2.5 border-t border-[var(--border)] pt-3">
+                {!isMember ? (
+                  ride.status === "FULL" || ride.seats_left <= 0 ? (
+                    <div className="space-y-2">
+                      <motion.button
+                        type="button"
+                        disabled={pending}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={handleToggleWaitlist}
+                        className={`flex h-12 w-full items-center justify-center rounded-2xl text-sm font-semibold transition disabled:opacity-50 ${
+                          waitlisted
+                            ? "border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                            : "bg-[var(--ink)] text-white hover:opacity-90"
+                        }`}
+                      >
+                        {pending
+                          ? "Updating waitlist…"
+                          : waitlisted
+                            ? "On waitlist ✓ — Tap to leave"
+                            : "Ride full — Notify me if a seat opens"}
+                      </motion.button>
+                      <p className="text-center text-xs text-[var(--ink-muted)]">
+                        Unconfirmed seats release 2h before departure
+                        {ride.waitlist_count > 0 ? ` · ${ride.waitlist_count} waiting` : ""}.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 rounded-2xl bg-[var(--bg)] px-3.5 py-2.5">
+                        <span className="text-xs font-semibold text-[var(--ink-muted)]">Your luggage:</span>
+                        <div className="flex gap-1.5">
+                          {BAG_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => setJoinBags(opt.value)}
+                              className={`h-8 rounded-lg px-2.5 text-xs font-bold transition ${
+                                joinBags === opt.value
+                                  ? "bg-[var(--ink)] text-white"
+                                  : "border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]"
+                              }`}
+                            >
+                              {opt.short}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <motion.button
+                        type="button"
+                        disabled={pending}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={handleJoin}
+                        className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                      >
+                        {pending ? "Joining…" : `Join ride (~${rupees(ride.share_if_join)}/head)`}
+                      </motion.button>
+                    </div>
+                  )
+                ) : (
+                  <div className="space-y-2">
+                    {isCreator && !editingTime && !editingFare && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => setEditingTime(true)}
+                          className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                        >
+                          Change time
+                        </button>
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => {
+                            setNewFare(ride.est_fare);
+                            setEditingFare(true);
+                          }}
+                          className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                        >
+                          Update fare
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="flex gap-2">
+                      <motion.button
+                        type="button"
+                        disabled={pending}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={handleLeave}
+                        className="h-11 flex-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--danger)] hover:text-[var(--danger)]"
+                      >
+                        {pending
+                          ? "Leaving…"
+                          : isCreator && displayMembersCount > 1
+                            ? "Leave (hand over)"
+                            : isCreator
+                              ? "Leave & cancel"
+                              : "Leave ride"}
+                      </motion.button>
+
+                      {isCreator && displayMembersCount > 1 && (
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={handleCancel}
+                          className="h-11 rounded-2xl bg-[var(--danger-soft)] px-4 text-xs font-semibold text-[var(--danger)]"
+                        >
+                          Cancel all
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
-        )}
-          </>
         )}
       </div>
     </BottomSheet>

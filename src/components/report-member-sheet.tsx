@@ -117,7 +117,7 @@ export function ReportMemberSheet({ target, onClose }: ReportMemberSheetProps) {
               value={details}
               onChange={(e) => setDetails(e.target.value)}
               placeholder="What happened? e.g. Waited 15 mins at main gate, phone unreachable."
-              className="mt-1 w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5 text-sm outline-none focus:border-[var(--accent)]"
+              className="mt-1 w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5 text-base outline-none focus:border-[var(--accent)] sm:text-sm"
             />
           </div>
 

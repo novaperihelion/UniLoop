@@ -67,6 +67,7 @@ export function CreateRideSheet({
   const [fare, setFare] = useState(() => suggestedFare(initFromObj?.kind, initToObj?.kind));
   const [fareEditedManually, setFareEditedManually] = useState(false);
   const [note, setNote] = useState("");
+  const [showExtras, setShowExtras] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [routeEstimate, setRouteEstimate] = useState<RouteEstimate | null>(null);
   const [loadingRoute, setLoadingRoute] = useState(false);
@@ -204,20 +205,28 @@ export function CreateRideSheet({
     });
   }
 
+  const extrasSummary = [
+    `${bags} bag${bags === 1 ? "" : "s"}`,
+    tripCode.trim() ? formatTripCode(tripCode.trim()) : null,
+    note.trim() ? "Note added" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
       title="Post a ride"
-      subtitle="Type any pickup & drop location — live place suggestions appear as you type."
+      subtitle="Pick a Visakhapatnam hub or type any pickup & drop."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Direct-typing Pickup & Drop with live predicted locations */}
-        <div className="space-y-3">
+        {/* Step 1: Direct-typing Pickup & Drop */}
+        <div className="space-y-2.5">
           <LocationAutocompleteInput
             id="create-from"
-            label="Pickup location (From)"
-            placeholder="Type pickup (e.g. GITAM Backgate, Rushikonda, MVP Colony…)"
+            label="Pickup (From)"
+            placeholder="e.g. GITAM Main Gate, Rushikonda…"
             displayText={fromText}
             places={places}
             onChangeText={(text) => {
@@ -233,13 +242,13 @@ export function CreateRideSheet({
             }}
           />
 
-          <div className="flex justify-center">
+          <div className="flex justify-end">
             <motion.button
               type="button"
               whileTap={{ scale: 0.94 }}
               onClick={handleSwap}
               aria-label="Swap pickup and drop locations"
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 text-[11px] font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]"
             >
               <span>⇅</span>
               <span>Swap</span>
@@ -248,8 +257,8 @@ export function CreateRideSheet({
 
           <LocationAutocompleteInput
             id="create-to"
-            label="Drop location (To)"
-            placeholder="Type destination (e.g. Vizag Airport, AAA Cinema, NAD…)"
+            label="Destination (To)"
+            placeholder="e.g. Vizag Airport, Railway Station…"
             displayText={toText}
             places={places}
             onChangeText={(text) => {
@@ -266,34 +275,34 @@ export function CreateRideSheet({
           />
         </div>
 
-        {/* Live Google Maps Distance, ETA & Smart Fare card */}
+        {/* Live Google Maps Distance & Smart Fare strip */}
         {loadingRoute ? (
-          <div className="h-14 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
+          <div className="h-12 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
         ) : routeEstimate ? (
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3">
-            <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5">
+            <div className="min-w-0">
               <p className="text-xs font-bold text-[var(--ink)]">
-                {routeEstimate.distanceKm.toFixed(1)} km · {formatDurationMin(routeEstimate.durationMin)} in traffic
+                {routeEstimate.distanceKm.toFixed(1)} km · {formatDurationMin(routeEstimate.durationMin)}
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setFare(routeEstimate.suggestedFare);
-                  setFareEditedManually(false);
-                }}
-                className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--accent)]"
-              >
-                Use ~{rupees(routeEstimate.suggestedFare)}
-              </button>
+              <p className="truncate text-[11px] text-[var(--ink-muted)]">
+                Est. ~{rupees(routeEstimate.suggestedFare)} · Google Maps
+              </p>
             </div>
-            <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
-              Smart estimate ({routeEstimate.fareBreakdown}) · Powered by Google Maps
-            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setFare(routeEstimate.suggestedFare);
+                setFareEditedManually(false);
+              }}
+              className="h-8 shrink-0 rounded-full bg-[var(--accent-soft)] px-3 text-xs font-bold text-[var(--accent)]"
+            >
+              Use ~{rupees(routeEstimate.suggestedFare)}
+            </button>
           </div>
         ) : null}
 
-        {/* Date & Time */}
-        <div className="grid grid-cols-2 gap-3">
+        {/* Step 2: Date & Time side-by-side */}
+        <div className="grid grid-cols-2 gap-2.5">
           <div>
             <label htmlFor="create-date" className="block text-xs font-semibold text-[var(--ink-muted)]">
               Date (IST)
@@ -304,12 +313,12 @@ export function CreateRideSheet({
               required
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="mt-1 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm font-medium outline-none focus:border-[var(--accent)]"
+              className="mt-1 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-base font-medium outline-none focus:border-[var(--accent)] sm:text-sm"
             />
           </div>
           <div>
             <label htmlFor="create-time" className="block text-xs font-semibold text-[var(--ink-muted)]">
-              Departure time (IST)
+              Time (IST)
             </label>
             <input
               id="create-time"
@@ -317,12 +326,12 @@ export function CreateRideSheet({
               required
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              className="mt-1 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm font-medium outline-none focus:border-[var(--accent)]"
+              className="mt-1 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-base font-medium outline-none focus:border-[var(--accent)] sm:text-sm"
             />
           </div>
         </div>
 
-        {/* Total seats */}
+        {/* Step 3: Total seats */}
         <div>
           <label className="block text-xs font-semibold text-[var(--ink-muted)]">
             Total seats in cab (including you)
@@ -345,54 +354,14 @@ export function CreateRideSheet({
           </div>
         </div>
 
-        {/* Your luggage & optional Flight/Train # */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <label className="block text-xs font-semibold text-[var(--ink-muted)]">
-              Your luggage (boot fit)
-            </label>
-            <div className="mt-1 grid grid-cols-4 gap-1.5">
-              {BAG_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setBags(opt.value)}
-                  className={`h-11 rounded-2xl text-[11px] font-bold transition ${
-                    bags === opt.value
-                      ? "bg-[var(--ink)] text-white"
-                      : "border border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--accent)]"
-                  }`}
-                >
-                  {opt.short}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="create-trip-code" className="block text-xs font-semibold text-[var(--ink-muted)]">
-              Flight / Train # (optional)
-            </label>
-            <input
-              id="create-trip-code"
-              type="text"
-              maxLength={16}
-              value={tripCode}
-              onChange={(e) => setTripCode(e.target.value.toUpperCase())}
-              placeholder="e.g. 6E-512 or 12727"
-              className="mt-1 h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm font-semibold uppercase outline-none focus:border-[var(--accent)]"
-            />
-          </div>
-        </div>
-
-        {/* Estimated total fare */}
+        {/* Step 4: Estimated total fare */}
         <div>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <label htmlFor="create-fare" className="text-xs font-semibold text-[var(--ink-muted)]">
               Estimated whole-cab fare (₹)
             </label>
             <span className="text-xs font-semibold text-[var(--accent)]">
-              ~{rupees(shareFor(fare || 0, seats))}/person when full
+              ~{rupees(shareFor(fare || 0, seats))}/head when full
             </span>
           </div>
           <input
@@ -411,26 +380,14 @@ export function CreateRideSheet({
           />
         </div>
 
-        {/* Quick-check Uber / Rapido / Google Maps */}
-        {trimmedFrom.length >= 2 && trimmedTo.length >= 2 && (
-          <ExternalRideLinksBar
-            fromPlace={trimmedFrom}
-            toPlace={trimmedTo}
-            fromObj={fromObj}
-            toObj={toObj}
-            estimate={routeEstimate}
-            label="Verify live price before posting"
-          />
-        )}
-
-        {/* HER Mode (women-only) switch — shown only to female students */}
+        {/* HER Mode switch — shown only to female students */}
         {canUseHer && (
           <button
             type="button"
             role="switch"
             aria-checked={womenOnly}
             onClick={() => setWomenOnly((v) => !v)}
-            className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition ${
+            className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition ${
               womenOnly
                 ? "border-[var(--her)] bg-[var(--her-soft)]"
                 : "border-[var(--border)] bg-[var(--bg)]"
@@ -438,10 +395,10 @@ export function CreateRideSheet({
           >
             <div>
               <p className={`text-sm font-bold ${womenOnly ? "text-[var(--her)]" : "text-[var(--ink)]"}`}>
-                HER Mode (Women-only ride)
+                HER Mode (Women-only)
               </p>
               <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-                Only female students can see and join this ride.
+                Only female students can view and join.
               </p>
             </div>
             <span
@@ -454,20 +411,91 @@ export function CreateRideSheet({
           </button>
         )}
 
-        {/* Note */}
-        <div>
-          <label htmlFor="create-note" className="block text-xs font-semibold text-[var(--ink-muted)]">
-            Note (optional — flight/train number, luggage, meeting gate)
-          </label>
-          <textarea
-            id="create-note"
-            rows={2}
-            maxLength={200}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="e.g. IndiGo 6E-512, meeting at GITAM Main Gate."
-            className="mt-1 w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5 text-sm outline-none focus:border-[var(--accent)]"
-          />
+        {/* Collapsible optional extras: keeps posting effortless on phones */}
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)]">
+          <button
+            type="button"
+            aria-expanded={showExtras}
+            onClick={() => setShowExtras((v) => !v)}
+            className="flex min-h-12 w-full items-center justify-between gap-2 px-4 py-3 text-left"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[var(--ink)]">
+                More options (luggage, flight #, note, live prices)
+              </p>
+              <p className="truncate text-[11px] text-[var(--ink-muted)]">{extrasSummary}</p>
+            </div>
+            <span className="shrink-0 text-xs font-semibold text-[var(--accent)]">
+              {showExtras ? "Hide" : "Edit"}
+            </span>
+          </button>
+
+          {showExtras && (
+            <div className="space-y-4 border-t border-[var(--border)] px-4 py-4">
+              <div>
+                <label className="block text-xs font-semibold text-[var(--ink-muted)]">
+                  Your luggage (boot fit)
+                </label>
+                <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+                  {BAG_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setBags(opt.value)}
+                      className={`h-10 rounded-xl text-xs font-bold transition ${
+                        bags === opt.value
+                          ? "bg-[var(--ink)] text-white"
+                          : "border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)]"
+                      }`}
+                    >
+                      {opt.short}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="create-trip-code" className="block text-xs font-semibold text-[var(--ink-muted)]">
+                  Flight / Train # (optional)
+                </label>
+                <input
+                  id="create-trip-code"
+                  type="text"
+                  maxLength={16}
+                  value={tripCode}
+                  onChange={(e) => setTripCode(e.target.value.toUpperCase())}
+                  placeholder="e.g. 6E-512 or 12727"
+                  className="mt-1 h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-base font-semibold uppercase outline-none focus:border-[var(--accent)] sm:text-sm"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="create-note" className="block text-xs font-semibold text-[var(--ink-muted)]">
+                  Note (optional — meeting gate, timing)
+                </label>
+                <textarea
+                  id="create-note"
+                  rows={2}
+                  maxLength={200}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="e.g. Meeting at GITAM Main Gate."
+                  className="mt-1 w-full resize-none rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-base outline-none focus:border-[var(--accent)] sm:text-sm"
+                />
+              </div>
+
+              {trimmedFrom.length >= 2 && trimmedTo.length >= 2 && (
+                <ExternalRideLinksBar
+                  fromPlace={trimmedFrom}
+                  toPlace={trimmedTo}
+                  fromObj={fromObj}
+                  toObj={toObj}
+                  estimate={routeEstimate}
+                  label="Verify live cab price"
+                />
+              )}
+            </div>
+          )}
         </div>
 
         {/* Duplicate-ride detector banner */}
@@ -475,13 +503,13 @@ export function CreateRideSheet({
           <div className="rounded-2xl border border-[var(--warning)]/35 bg-[var(--warning-soft)] p-3.5">
             <p className="text-xs font-bold text-[var(--warning)]">
               {similarRides.length === 1
-                ? "A similar ride already leaves within 60 minutes!"
-                : `${similarRides.length} similar rides already leave within 60 minutes!`}
+                ? "A similar ride leaves within 60 min!"
+                : `${similarRides.length} similar rides leave within 60 min!`}
             </p>
             <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
-              Joining an existing cab cuts everyone&apos;s fare instead of splitting into separate rides:
+              Join an existing cab to lower everyone&apos;s fare:
             </p>
-            <div className="mt-2 space-y-1.5">
+            <div className="mt-2 space-y-2">
               {similarRides.map((r) => (
                 <div
                   key={r.id}
@@ -490,9 +518,9 @@ export function CreateRideSheet({
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-[var(--ink)]">
                       {r.trip_code ? `${formatTripCode(r.trip_code)} · ` : ""}
-                      {formatTime(r.depart_at)} · {r.seats_left} seat{r.seats_left === 1 ? "" : "s"} left · ~{rupees(r.share_if_join)}/head
+                      {formatTime(r.depart_at)} · {r.seats_left} left · ~{rupees(r.share_if_join)}
                     </p>
-                    <p className="truncate text-[10px] text-[var(--ink-muted)]">
+                    <p className="truncate text-[11px] text-[var(--ink-muted)]">
                       {placesById[r.from_place]?.short_name ?? r.from_place} → {placesById[r.to_place]?.short_name ?? r.to_place}
                     </p>
                   </div>
@@ -500,9 +528,9 @@ export function CreateRideSheet({
                     <button
                       type="button"
                       onClick={() => onSelectExistingRide(r.id)}
-                      className="shrink-0 rounded-lg bg-[var(--accent)] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[var(--accent-hover)]"
+                      className="h-9 shrink-0 rounded-lg bg-[var(--accent)] px-3 text-xs font-semibold text-white hover:bg-[var(--accent-hover)]"
                     >
-                      View &amp; join
+                      View
                     </button>
                   )}
                 </div>

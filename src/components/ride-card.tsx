@@ -17,6 +17,7 @@ interface RideCardProps {
   cabModel?: string | null;
   badgeText?: string;
   badgeTone?: "warning" | "accent" | "success";
+  layout?: "grid" | "list";
 }
 
 export function RideCard({
@@ -29,6 +30,7 @@ export function RideCard({
   cabModel,
   badgeText,
   badgeTone = "accent",
+  layout = "grid",
 }: RideCardProps) {
   const from = placesById[ride.from_place]?.short_name ?? ride.from_place;
   const to = placesById[ride.to_place]?.short_name ?? ride.to_place;
@@ -37,26 +39,29 @@ export function RideCard({
 
   const shareDisplay = ride.i_am_member ? ride.share_now : ride.share_if_join;
   const cabFit = cabFitFor(ride.seats_total, ride.total_bags ?? 0);
+  const isList = layout === "list";
 
   return (
     <motion.button
       type="button"
       onClick={() => onSelect(ride)}
-      initial={{ opacity: 0, y: 12 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, delay: Math.min(index * 0.04, 0.24), ease: [0.22, 1, 0.36, 1] }}
-      whileTap={{ scale: 0.98 }}
-      className={`card-shadow group mb-3.5 block w-full break-inside-avoid rounded-[24px] border bg-[var(--surface)] p-4 text-left transition ${
+      transition={{ duration: 0.22, delay: Math.min(index * 0.035, 0.2), ease: [0.22, 1, 0.36, 1] }}
+      whileTap={{ scale: 0.985 }}
+      className={`card-shadow group block w-full break-inside-avoid rounded-[22px] border bg-[var(--surface)] text-left transition ${
+        isList ? "p-4" : "mb-3 p-3.5 sm:mb-4 sm:rounded-[24px] sm:p-4"
+      } ${
         ride.women_only
           ? "border-[var(--her-border)] hover:border-[var(--her)]"
           : "border-[var(--border)] hover:border-[var(--accent)]/50"
       } ${isInactive ? "opacity-75" : ""}`}
     >
-      {/* Top row: status / seat pill */}
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
+      {/* Top row: crisp primary status pill + clean HER/Joined tag */}
+      <div className="flex items-center justify-between gap-1.5">
         {badgeText ? (
           <span
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+            className={`truncate rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
               badgeTone === "warning"
                 ? "bg-[var(--warning-soft)] text-[var(--warning)]"
                 : badgeTone === "success"
@@ -76,15 +81,15 @@ export function RideCard({
           </span>
         ) : isFull ? (
           <span className="rounded-full bg-[var(--surface-muted)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-muted)]">
-            Full ({ride.seats_total}/{ride.seats_total})
+            Full
           </span>
         ) : (
           <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
-            {ride.seats_left} seat{ride.seats_left === 1 ? "" : "s"} left
+            {ride.seats_left} left
           </span>
         )}
 
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {ride.women_only && (
             <span className="rounded-full bg-[var(--her-soft)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[var(--her)]">
               HER
@@ -92,89 +97,110 @@ export function RideCard({
           )}
           {ride.i_am_member && (
             <span className="rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--success)]">
-              Joined
+              In
             </span>
           )}
         </div>
       </div>
 
-      {/* Route */}
-      <div className="mt-3">
+      {/* Route & Time */}
+      <div className="mt-2.5">
         <p className="text-[15px] font-bold leading-snug tracking-tight text-[var(--ink)]">
           {from} <span className="text-[var(--accent)]">→</span> {to}
         </p>
-        <p className="mt-1 text-xs font-medium text-[var(--ink-muted)]">
-          {formatDay(ride.depart_at)} · <span className="font-semibold text-[var(--ink)]">{formatTime(ride.depart_at)}</span>
+
+        <p className="mt-1.5 text-xs text-[var(--ink-muted)]">
+          {formatDay(ride.depart_at)} ·{" "}
+          <span className="font-semibold text-[var(--ink)]">{formatTime(ride.depart_at)}</span>
+          {!isInactive && isList && (
+            <span className="ml-1.5 text-[var(--ink-muted)]">({relativeFromNow(ride.depart_at)})</span>
+          )}
         </p>
-        {!isInactive && (
+
+        {!isInactive && !isList && (
           <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">{relativeFromNow(ride.depart_at)}</p>
         )}
-        <div className="mt-1.5 flex flex-wrap items-center gap-1">
-          {ride.trip_code && (
-            <span className="inline-flex items-center rounded-lg bg-[var(--ink)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
-              {formatTripCode(ride.trip_code)}
-            </span>
-          )}
-          {routeEstimate && (
-            <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-muted)]">
-              {routeEstimate.distanceKm.toFixed(1)} km · {formatDurationMin(routeEstimate.durationMin)}
-            </span>
-          )}
-          {cabFit.needsSuv && (
-            <span className="inline-flex items-center rounded-lg bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--warning)]">
-              🧳 {ride.total_bags} bags · SUV
-            </span>
-          )}
-          {ride.creator_completed_rides > 0 && ride.creator_no_shows === 0 && (
-            <span className="inline-flex items-center rounded-lg bg-[var(--success-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--success)]">
-              ✓ {ride.creator_completed_rides} trip{ride.creator_completed_rides === 1 ? "" : "s"}
-            </span>
-          )}
-        </div>
+
+        {/* Concise highlights: keep narrow 2-col phone cards uncluttered; show full metadata on wider screens & list view */}
+        {(ride.trip_code || cabFit.needsSuv || routeEstimate || (ride.creator_completed_rides > 0 && ride.creator_no_shows === 0)) && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {ride.trip_code && (
+              <span className="inline-flex items-center rounded-md bg-[var(--ink)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
+                {formatTripCode(ride.trip_code)}
+              </span>
+            )}
+            {cabFit.needsSuv && (
+              <span className="inline-flex items-center rounded-md bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--warning)]">
+                SUV · {ride.total_bags} bags
+              </span>
+            )}
+            {routeEstimate && (
+              <span
+                className={`${
+                  isList ? "inline-flex" : "hidden sm:inline-flex"
+                } items-center rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-muted)]`}
+              >
+                {routeEstimate.distanceKm.toFixed(1)} km · {formatDurationMin(routeEstimate.durationMin)}
+              </span>
+            )}
+            {ride.creator_completed_rides > 0 && ride.creator_no_shows === 0 && (
+              <span
+                className={`${
+                  isList ? "inline-flex" : "hidden sm:inline-flex"
+                } items-center rounded-md bg-[var(--success-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--success)]`}
+              >
+                ✓ {ride.creator_completed_rides} trip{ride.creator_completed_rides === 1 ? "" : "s"}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Saved cab plate & model (shown in My Rides upcoming & past history!) */}
+      {/* Saved cab plate & model (shown in My Rides upcoming & past history) */}
       {(cabPlate || cabModel) && (
-        <div className="mt-2.5 flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-[11px]">
+        <div className="mt-2.5 flex items-center gap-1.5 rounded-xl bg-[var(--surface-muted)] px-2.5 py-1.5 text-[11px]">
           <span aria-hidden="true">🚕</span>
           <span className="truncate font-bold tracking-wide text-[var(--ink)]">
             {cabPlate || cabModel}
           </span>
           {cabPlate && cabModel && (
-            <span className="truncate text-[10px] text-[var(--ink-muted)]">· {cabModel}</span>
+            <span className={`${isList ? "inline" : "hidden sm:inline"} truncate text-[10px] text-[var(--ink-muted)]`}>
+              · {cabModel}
+            </span>
           )}
         </div>
       )}
 
-      {/* Optional note gives natural masonry height variation */}
+      {/* Optional note — clean, quiet, max 2 lines on narrow phone cards */}
       {ride.note && (
-        <p className="mt-2.5 line-clamp-3 rounded-xl bg-[var(--bg)] px-2.5 py-2 text-xs leading-relaxed text-[var(--ink-muted)]">
+        <p className={`mt-2.5 text-xs leading-relaxed text-[var(--ink-muted)] ${isList ? "line-clamp-2" : "line-clamp-2 sm:line-clamp-3"}`}>
           “{ride.note}”
         </p>
       )}
 
-      {/* Footer: estimated share + seats dots */}
-      <div className="mt-3.5 flex items-end justify-between border-t border-[var(--border)]/70 pt-3">
-        <div>
-          <p className="text-base font-bold tracking-tight text-[var(--ink)]">
+      {/* Footer: estimated share + visual seats */}
+      <div className="mt-3 flex items-end justify-between gap-2 border-t border-[var(--border)]/70 pt-2.5">
+        <div className="min-w-0">
+          <p className="text-[15px] font-bold tracking-tight text-[var(--ink)] sm:text-base">
             ~{rupees(shareDisplay)}
             <span className="text-[11px] font-medium text-[var(--ink-muted)]">/head</span>
           </p>
-          <p className="text-[11px] text-[var(--ink-muted)]">
-            {ride.member_count}/{ride.seats_total} going
-          </p>
         </div>
 
-        {/* Visual seat dots */}
-        <div className="flex items-center gap-1" aria-hidden="true">
-          {Array.from({ length: ride.seats_total }).map((_, idx) => (
-            <span
-              key={idx}
-              className={`h-2 w-2 rounded-full ${
-                idx < ride.member_count ? "bg-[var(--accent)]" : "bg-[var(--border)]"
-              }`}
-            />
-          ))}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex items-center gap-1" aria-hidden="true">
+            {Array.from({ length: ride.seats_total }).map((_, idx) => (
+              <span
+                key={idx}
+                className={`h-1.5 w-1.5 rounded-full sm:h-2 sm:w-2 ${
+                  idx < ride.member_count ? "bg-[var(--accent)]" : "bg-[var(--border)]"
+                }`}
+              />
+            ))}
+          </div>
+          <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
+            {ride.member_count}/{ride.seats_total}
+          </span>
         </div>
       </div>
     </motion.button>

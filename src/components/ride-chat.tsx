@@ -158,16 +158,16 @@ export function RideChat({
         <div ref={bottomRef} />
       </div>
 
-      {/* Quick luggage / pickup starter chips */}
+      {/* Quick luggage / pickup starter chips — clean 1-line horizontal strip */}
       {!disabled && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
           {QUICK_PROMPTS.map((q) => (
             <button
               key={q}
               type="button"
               disabled={sending}
               onClick={() => setDraft(q)}
-              className="rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-1 text-[11px] font-medium text-[var(--ink-muted)] transition hover:border-[var(--accent)] hover:text-[var(--ink)]"
+              className="h-9 shrink-0 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 text-xs font-medium text-[var(--ink-muted)] transition hover:border-[var(--accent)] hover:text-[var(--ink)]"
             >
               {q}
             </button>
@@ -191,15 +191,15 @@ export function RideChat({
             maxLength={500}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Ask about luggage, gate, or cab size…"
+            placeholder="Message co-riders…"
             aria-label="Message co-riders"
-            className="h-11 flex-1 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 text-sm outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+            className="h-12 flex-1 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 text-base outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] sm:text-sm"
           />
           <motion.button
             type="submit"
             disabled={sending || !draft.trim()}
             whileTap={{ scale: 0.96 }}
-            className="h-11 shrink-0 rounded-2xl bg-[var(--accent)] px-4 text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
+            className="h-12 shrink-0 rounded-2xl bg-[var(--accent)] px-5 text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
           >
             {sending ? "…" : "Send"}
           </motion.button>

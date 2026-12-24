@@ -120,26 +120,26 @@ export function AlertsClient({
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <div className="flex items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Alerts</h1>
-          <p className="mt-1 text-sm text-[var(--ink-muted)]">
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Alerts</h1>
+          <p className="mt-0.5 text-xs text-[var(--ink-muted)] sm:text-sm">
             Confirmations, ride updates, and seat alerts in one place.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           {notifPerm === "default" && (
             <button
               type="button"
               onClick={handleEnableBrowserAlerts}
-              className="rounded-full bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white"
+              className="h-10 rounded-full bg-[var(--accent-soft)] px-4 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white"
             >
               Enable alerts
             </button>
           )}
           {notifPerm === "granted" && (
-            <span className="rounded-full bg-[var(--success-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--success)]">
+            <span className="inline-flex h-8 items-center rounded-full bg-[var(--success-soft)] px-3 text-xs font-semibold text-[var(--success)]">
               Alerts on
             </span>
           )}
@@ -148,7 +148,7 @@ export function AlertsClient({
               type="button"
               disabled={pending}
               onClick={handleMarkAllRead}
-              className="text-xs font-semibold text-[var(--accent)] hover:underline"
+              className="h-10 rounded-full px-3 text-xs font-semibold text-[var(--accent)] hover:underline"
             >
               Mark all read
             </button>
@@ -192,14 +192,14 @@ export function AlertsClient({
                       : "Departure is within 3 hours. Confirm now or your seat releases 2 hours before."}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex w-full items-center gap-2 sm:w-auto">
                   {ride.needs_time_accept ? (
                     <motion.button
                       type="button"
                       disabled={pending}
                       whileTap={{ scale: 0.97 }}
                       onClick={() => handleAcceptTime(ride.id)}
-                      className="h-10 rounded-xl bg-[var(--ink)] px-4 text-xs font-semibold text-white"
+                      className="h-11 flex-1 rounded-xl bg-[var(--ink)] px-4 text-xs font-semibold text-white sm:flex-none"
                     >
                       Accept time
                     </motion.button>
@@ -209,14 +209,14 @@ export function AlertsClient({
                       disabled={pending}
                       whileTap={{ scale: 0.97 }}
                       onClick={() => handleConfirm(ride.id)}
-                      className="h-10 rounded-xl bg-[var(--accent)] px-4 text-xs font-semibold text-white hover:bg-[var(--accent-hover)]"
+                      className="h-11 flex-1 rounded-xl bg-[var(--accent)] px-4 text-xs font-semibold text-white hover:bg-[var(--accent-hover)] sm:flex-none"
                     >
                       Yes, I&apos;m coming
                     </motion.button>
                   )}
                   <Link
                     href={`/?ride=${ride.id}`}
-                    className="inline-flex h-10 items-center rounded-xl border border-[var(--border)] px-3 text-xs font-semibold text-[var(--ink)]"
+                    className="inline-flex h-11 items-center rounded-xl border border-[var(--border)] px-4 text-xs font-semibold text-[var(--ink)]"
                   >
                     Details
                   </Link>
@@ -260,7 +260,7 @@ export function AlertsClient({
                 {n.ride_id && (
                   <Link
                     href={`/?ride=${n.ride_id}`}
-                    className="shrink-0 rounded-xl bg-[var(--surface-muted)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--border)]"
+                    className="inline-flex h-10 shrink-0 items-center rounded-xl bg-[var(--surface-muted)] px-3.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--border)]"
                   >
                     View
                   </Link>

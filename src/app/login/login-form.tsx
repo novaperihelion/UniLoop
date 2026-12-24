@@ -204,7 +204,7 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
             disabled={pending}
             whileTap={{ scale: 0.98 }}
             onClick={() => handleDemo("admin")}
-            className="mt-2 h-10 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--ink-muted)] transition hover:border-[var(--accent)] hover:text-[var(--ink)] disabled:opacity-60"
+            className="mt-2 h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--ink-muted)] transition hover:border-[var(--accent)] hover:text-[var(--ink)] disabled:opacity-60"
           >
             Demo Admin (Moderation &amp; Job Simulator)
           </motion.button>

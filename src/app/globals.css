@@ -38,7 +38,14 @@ html,
 body {
   background-color: var(--bg);
   color: var(--ink);
+  overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Accessible keyboard focus indicator across all controls */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* Soft card shadow matching Pinterest-style floating cards */
@@ -48,6 +55,16 @@ body {
 
 .card-shadow-lg {
   box-shadow: 0 12px 32px rgba(29, 27, 24, 0.1), 0 2px 6px rgba(29, 27, 24, 0.05);
+}
+
+/* Hide scrollbars cleanly on horizontal pill bars */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Safe-area padding for phones with bottom home indicators */

@@ -27,6 +27,7 @@ export function MyRidesClient({
 }: MyRidesClientProps) {
   const router = useRouter();
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
+  const [mobileLayout, setMobileLayout] = useState<"grid" | "list">("grid");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<{ rideId: string; member: RideMember } | null>(null);
 
@@ -89,19 +90,19 @@ export function MyRidesClient({
           </Link>
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="space-y-3 sm:flex sm:items-end sm:justify-between sm:space-y-0">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">My rides</h1>
-          <p className="mt-1 text-sm text-[var(--ink-muted)]">
-            Tap a ride to view co-rider phone numbers, confirm your seat, or manage timing.
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">My rides</h1>
+          <p className="mt-0.5 text-xs text-[var(--ink-muted)] sm:text-sm">
+            Tap any ride for phone numbers, saved cab details, UPI split, and chat.
           </p>
         </div>
 
-        <div className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-1">
+        <div className="grid grid-cols-2 gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1 sm:inline-flex sm:rounded-full">
           <button
             type="button"
             onClick={() => setTab("upcoming")}
-            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+            className={`h-10 rounded-xl px-4 text-xs font-semibold transition sm:h-9 sm:rounded-full ${
               tab === "upcoming" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
             }`}
           >
@@ -110,7 +111,7 @@ export function MyRidesClient({
           <button
             type="button"
             onClick={() => setTab("past")}
-            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+            className={`h-10 rounded-xl px-4 text-xs font-semibold transition sm:h-9 sm:rounded-full ${
               tab === "past" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
             }`}
           >
@@ -118,6 +119,40 @@ export function MyRidesClient({
           </button>
         </div>
       </div>
+
+      {list.length > 0 && (
+        <div className="flex items-center justify-between gap-2 md:hidden">
+          <p className="text-xs font-semibold text-[var(--ink-muted)]">
+            {list.length} {tab} ride{list.length === 1 ? "" : "s"}
+          </p>
+          <div
+            role="group"
+            aria-label="Card layout"
+            className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5"
+          >
+            <button
+              type="button"
+              aria-pressed={mobileLayout === "grid"}
+              onClick={() => setMobileLayout("grid")}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                mobileLayout === "grid" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+              }`}
+            >
+              Grid
+            </button>
+            <button
+              type="button"
+              aria-pressed={mobileLayout === "list"}
+              onClick={() => setMobileLayout("list")}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                mobileLayout === "list" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+              }`}
+            >
+              List
+            </button>
+          </div>
+        </div>
+      )}
 
       {list.length === 0 ? (
         <div className="card-shadow rounded-[28px] border border-[var(--border)] bg-[var(--surface)] px-6 py-12 text-center">
@@ -127,7 +162,7 @@ export function MyRidesClient({
           <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
             {tab === "upcoming"
               ? "Search for an existing cab pool or post your own departure time."
-              : "Completed and cancelled rides will appear here."}
+              : "Completed and cancelled rides will appear here with saved cab details."}
           </p>
           {tab === "upcoming" && (
             <Link
@@ -139,15 +174,21 @@ export function MyRidesClient({
           )}
         </div>
       ) : (
-        <div className="columns-2 gap-3.5 md:columns-3 lg:columns-4">
+        <div
+          className={
+            mobileLayout === "list"
+              ? "space-y-3 md:columns-3 md:gap-4 md:space-y-0 lg:columns-4"
+              : "columns-2 gap-3 sm:gap-4 md:columns-3 lg:columns-4"
+          }
+        >
           {list.map((ride, idx) => {
             let badgeText: string | undefined;
             let badgeTone: "warning" | "accent" | "success" = "accent";
             if (ride.needs_time_accept) {
-              badgeText = "Time changed — accept";
+              badgeText = "Accept time";
               badgeTone = "warning";
             } else if (ride.needs_confirm) {
-              badgeText = "Confirm seat now";
+              badgeText = "Confirm seat";
               badgeTone = "accent";
             }
 
@@ -159,6 +200,7 @@ export function MyRidesClient({
                 routeEstimate={routeEstimates[routeKey(ride.from_place, ride.to_place)]}
                 cabPlate={ride.cab_plate}
                 cabModel={ride.cab_model}
+                layout={mobileLayout}
                 index={idx}
                 badgeText={badgeText}
                 badgeTone={badgeTone}

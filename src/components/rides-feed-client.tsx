@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { deleteWatchAction, watchRouteAction } from "@/app/rides/actions";
 import { CreateRideSheet } from "@/components/create-ride-sheet";
 import { ReportMemberSheet } from "@/components/report-member-sheet";
@@ -85,6 +85,10 @@ export function RidesFeedClient({
   const [onlyOpen, setOnlyOpen] = useState<boolean>(false);
   const [herMode, setHerMode] = useState<boolean>(false);
 
+  // Mobile ergonomics: collapse advanced route/date/time filters on phones by default
+  const [filtersOpen, setFiltersOpen] = useState<boolean>(false);
+  const [mobileLayout, setMobileLayout] = useState<"grid" | "list">("grid");
+
   // Modals
   const [selectedRideId, setSelectedRideId] = useState<string | null>(initialSelectedRideId ?? null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -143,7 +147,11 @@ export function RidesFeedClient({
     });
   }, [rides, placesById, herMode, fromFilter, toFilter, queryFilter, dateFilter, timeFilter, onlyOpen]);
 
-  const hasFilters = Boolean(fromFilter || toFilter || queryFilter.trim() || dateFilter || timeFilter || onlyOpen || herMode);
+  const advancedFilterCount =
+    (fromFilter ? 1 : 0) + (toFilter ? 1 : 0) + (dateFilter ? 1 : 0) + (timeFilter ? 1 : 0);
+  const hasFilters = Boolean(
+    fromFilter || toFilter || queryFilter.trim() || dateFilter || timeFilter || onlyOpen || herMode,
+  );
 
   // Demand cluster pills ("Busy departure slots") from open upcoming rides
   const demandClusters = useMemo(() => {
@@ -193,7 +201,7 @@ export function RidesFeedClient({
         return;
       }
       setWatchMsg(
-        `Route alert set! We'll notify you the moment someone posts ${placesById[fromVal]?.short_name ?? fromVal} → ${placesById[toVal]?.short_name ?? toVal}.`,
+        `Route alert set! We'll notify you when someone posts ${placesById[fromVal]?.short_name ?? fromVal} → ${placesById[toVal]?.short_name ?? toVal}.`,
       );
       router.refresh();
     });
@@ -237,74 +245,52 @@ export function RidesFeedClient({
   }
 
   return (
-    <div className="space-y-5">
-      {/* Header + Post Ride button */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Find a cab pool</h1>
-          <p className="mt-1 text-sm text-[var(--ink-muted)]">
+    <div className="space-y-4 sm:space-y-5">
+      {/* Clean, single-row header on phones so ride cards appear immediately */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight sm:text-3xl">Find a cab pool</h1>
+          <p className="mt-0.5 hidden text-sm text-[var(--ink-muted)] sm:block">
             Search by route &amp; time (matches within 60 min) or browse all upcoming rides.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {isFemale && (
-            <motion.button
-              type="button"
-              role="switch"
-              aria-checked={herMode}
-              whileTap={{ scale: 0.96 }}
-              onClick={() => setHerMode((v) => !v)}
-              className={`inline-flex h-11 items-center gap-2 rounded-full border px-4 text-xs font-bold tracking-wide transition ${
-                herMode
-                  ? "border-[var(--her)] bg-[var(--her)] text-white shadow-sm"
-                  : "border-[var(--her-border)] bg-[var(--her-soft)] text-[var(--her)] hover:border-[var(--her)]"
-              }`}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${herMode ? "bg-white" : "bg-[var(--her)]"}`}
-              />
-              <span>HER Mode</span>
-            </motion.button>
-          )}
-
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.96 }}
-            onClick={() => {
-              setCreatePreset(null);
-              setCreateOpen(true);
-            }}
-            className="inline-flex h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--accent-hover)]"
-          >
-            <span className="text-base leading-none">+</span>
-            <span>{herMode ? "Post HER ride" : "Post ride"}</span>
-          </motion.button>
-        </div>
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.96 }}
+          onClick={() => {
+            setCreatePreset(null);
+            setCreateOpen(true);
+          }}
+          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--accent-hover)] sm:px-5"
+        >
+          <span className="text-base leading-none">+</span>
+          <span>{herMode ? "Post HER" : "Post ride"}</span>
+        </motion.button>
       </div>
 
       {/* 1-tap Return Trip Suggestion after posting an outbound ride */}
       {returnSuggestion && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--success)]/35 bg-[var(--success-soft)] px-4 py-3 text-xs">
-          <div>
-            <p className="font-bold text-[var(--success)]">Ride posted! Coming back after your trip?</p>
-            <p className="text-[var(--ink-muted)]">
-              Pre-fill your return pool ({placesById[returnSuggestion.fromPlace]?.short_name ?? returnSuggestion.fromPlace} →{" "}
-              {placesById[returnSuggestion.toPlace]?.short_name ?? returnSuggestion.toPlace}) so seats fill early.
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--success)]/35 bg-[var(--success-soft)] px-4 py-3 text-xs">
+          <div className="min-w-0">
+            <p className="font-bold text-[var(--success)]">Ride posted! Plan your return cab?</p>
+            <p className="mt-0.5 text-[var(--ink-muted)]">
+              Pre-fill {placesById[returnSuggestion.fromPlace]?.short_name ?? returnSuggestion.fromPlace} →{" "}
+              {placesById[returnSuggestion.toPlace]?.short_name ?? returnSuggestion.toPlace} so seats fill early.
             </p>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={openReturnRideSheet}
-              className="rounded-xl bg-[var(--success)] px-3 py-1.5 font-semibold text-white"
+              className="min-h-10 rounded-xl bg-[var(--success)] px-3.5 text-xs font-semibold text-white"
             >
-              Plan return trip →
+              Plan return →
             </button>
             <button
               type="button"
               onClick={() => setReturnSuggestion(null)}
-              className="text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              className="min-h-10 px-2 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
             >
               Dismiss
             </button>
@@ -312,149 +298,165 @@ export function RidesFeedClient({
         </div>
       )}
 
-      {/* Active HER Mode safety strip */}
-      {herMode && (
-        <motion.div
-          initial={{ opacity: 0, y: -4 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2 }}
-          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--her-border)] bg-[var(--her-soft)] px-4 py-3 text-xs font-semibold text-[var(--her)]"
-        >
-          <span>
-            HER Mode active — showing verified women-only rides with female co-riders only.
-          </span>
-          <button
-            type="button"
-            onClick={() => setHerMode(false)}
-            className="underline"
-          >
-            Show all rides
-          </button>
-        </motion.div>
-      )}
-
-      {/* Search & Filter card */}
+      {/* Compact, spacious Search Bar + Mobile Collapsible Filter Drawer */}
       <section
         aria-label="Search rides"
-        className="card-shadow rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-4"
+        className="card-shadow rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-3.5 sm:p-4"
       >
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[1fr_auto_1fr_1fr_1fr]">
-          <select
-            aria-label="From place"
-            value={fromFilter}
-            onChange={(e) => setFromFilter(e.target.value)}
-            className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm font-medium outline-none focus:border-[var(--accent)]"
-          >
-            <option value="">Any pickup</option>
-            {places.map((p) => (
-              <option key={p.id} value={p.id}>
-                From: {p.short_name}
-              </option>
-            ))}
-          </select>
+        {/* Row 1: Primary search input + Filters button (mobile) */}
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <SearchMiniIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
+            <input
+              type="search"
+              aria-label="Search destination, pickup, or flight and train number"
+              value={queryFilter}
+              onChange={(e) => setQueryFilter(e.target.value)}
+              placeholder="Search place or flight # (e.g. Airport, 6E-512)…"
+              className="h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] pl-10 pr-3.5 text-base outline-none transition focus:border-[var(--accent)] sm:text-sm"
+            />
+          </div>
 
           <button
             type="button"
-            onClick={swapRoute}
-            aria-label="Swap pickup and drop"
-            className="hidden h-11 w-10 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-sm text-[var(--ink-muted)] hover:text-[var(--ink)] lg:flex"
+            aria-expanded={filtersOpen}
+            aria-controls="route-time-filters"
+            onClick={() => setFiltersOpen((v) => !v)}
+            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded-2xl border px-3.5 text-xs font-semibold transition md:hidden ${
+              filtersOpen || advancedFilterCount > 0
+                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                : "border-[var(--border)] bg-[var(--bg)] text-[var(--ink)]"
+            }`}
           >
-            ⇄
-          </button>
-
-          <select
-            aria-label="To place"
-            value={toFilter}
-            onChange={(e) => setToFilter(e.target.value)}
-            className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm font-medium outline-none focus:border-[var(--accent)]"
-          >
-            <option value="">Any destination</option>
-            {places.map((p) => (
-              <option key={p.id} value={p.id}>
-                To: {p.short_name}
-              </option>
-            ))}
-          </select>
-
-          <input
-            type="date"
-            aria-label="Travel date"
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-            className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm font-medium outline-none focus:border-[var(--accent)]"
-          />
-
-          <input
-            type="time"
-            aria-label="Target time (±60 min)"
-            value={timeFilter}
-            onChange={(e) => {
-              setTimeFilter(e.target.value);
-              if (!dateFilter && e.target.value) setDateFilter(istDate());
-            }}
-            className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm font-medium outline-none focus:border-[var(--accent)]"
-          />
-        </div>
-
-        <div className="mt-2.5">
-          <input
-            type="search"
-            aria-label="Search custom pickup, drop location, or flight/train number"
-            value={queryFilter}
-            onChange={(e) => setQueryFilter(e.target.value)}
-            placeholder="Search location or flight/train # (e.g. 6E-512, 12727, NAD Junction, Airport…)"
-            className="h-10 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm outline-none focus:border-[var(--accent)]"
-          />
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setOnlyOpen((v) => !v)}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                onlyOpen
-                  ? "bg-[var(--ink)] text-white"
-                  : "bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              }`}
-            >
-              Seats available
-            </button>
-            {timeFilter && (
-              <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent)]">
-                Showing ±60 min window
+            <FilterIcon className="h-4 w-4" />
+            <span>Filters</span>
+            {advancedFilterCount > 0 && (
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[10px] font-bold text-white">
+                {advancedFilterCount}
               </span>
             )}
-            {(fromFilter && toFilter) && (
-              <button
-                type="button"
-                disabled={watchPending}
-                onClick={handleWatchSlot}
-                className="rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
-              >
-                🔔 Alert me for new rides
-              </button>
-            )}
-          </div>
-
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
-            >
-              Clear filters
-            </button>
-          )}
+          </button>
         </div>
 
-        {/* Demand Cluster Pills ("Busy departure slots") */}
-        {demandClusters.length > 0 && !timeFilter && (
-          <div className="mt-3 flex items-center gap-2 overflow-x-auto border-t border-[var(--border)]/70 pt-3">
-            <span className="shrink-0 text-[11px] font-semibold text-[var(--ink-muted)]">
-              Busy slots:
-            </span>
-            {demandClusters.map((c) => (
+        {/* Row 2: Route, Date & Time filters — collapsed by default on phones, always visible on desktop */}
+        <div
+          id="route-time-filters"
+          className={`${filtersOpen ? "mt-3 block" : "hidden md:mt-3 md:block"}`}
+        >
+          <div className="grid gap-2.5 md:grid-cols-[1fr_auto_1fr_1fr_1fr]">
+            {/* From + Swap on mobile */}
+            <div className="flex items-center gap-2 md:contents">
+              <select
+                aria-label="From place"
+                value={fromFilter}
+                onChange={(e) => setFromFilter(e.target.value)}
+                className="h-11 min-w-0 flex-1 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-base font-medium outline-none focus:border-[var(--accent)] sm:text-sm"
+              >
+                <option value="">Any pickup</option>
+                {places.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    From: {p.short_name}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={swapRoute}
+                aria-label="Swap pickup and drop"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-sm font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              >
+                ⇄
+              </button>
+            </div>
+
+            <select
+              aria-label="To place"
+              value={toFilter}
+              onChange={(e) => setToFilter(e.target.value)}
+              className="h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-base font-medium outline-none focus:border-[var(--accent)] sm:text-sm"
+            >
+              <option value="">Any destination</option>
+              {places.map((p) => (
+                <option key={p.id} value={p.id}>
+                  To: {p.short_name}
+                </option>
+              ))}
+            </select>
+
+            {/* Date & Time side-by-side on phones to avoid tall stacking */}
+            <div className="grid grid-cols-2 gap-2.5 md:contents">
+              <input
+                type="date"
+                aria-label="Travel date"
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value)}
+                className="h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-base font-medium outline-none focus:border-[var(--accent)] sm:text-sm"
+              />
+
+              <input
+                type="time"
+                aria-label="Target time (±60 min)"
+                value={timeFilter}
+                onChange={(e) => {
+                  setTimeFilter(e.target.value);
+                  if (!dateFilter && e.target.value) setDateFilter(istDate());
+                }}
+                className="h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-base font-medium outline-none focus:border-[var(--accent)] sm:text-sm"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Row 3: Single horizontal quick-pill bar (HER Mode, Open Seats, Busy Slots) */}
+        <div className="no-scrollbar mt-3 flex items-center gap-2 overflow-x-auto pb-0.5">
+          {isFemale && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={herMode}
+              onClick={() => setHerMode((v) => !v)}
+              className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition ${
+                herMode
+                  ? "border-[var(--her)] bg-[var(--her)] text-white"
+                  : "border-[var(--her-border)] bg-[var(--her-soft)] text-[var(--her)]"
+              }`}
+            >
+              <span className={`h-2 w-2 rounded-full ${herMode ? "bg-white" : "bg-[var(--her)]"}`} />
+              <span>HER Mode</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            aria-pressed={onlyOpen}
+            onClick={() => setOnlyOpen((v) => !v)}
+            className={`inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-xs font-semibold transition ${
+              onlyOpen
+                ? "bg-[var(--ink)] text-white"
+                : "bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            }`}
+          >
+            Open seats
+          </button>
+
+          {timeFilter && (
+            <button
+              type="button"
+              onClick={() => {
+                setTimeFilter("");
+                setDateFilter("");
+              }}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 text-xs font-semibold text-[var(--accent)]"
+            >
+              <span>{timeFilter} (±1h)</span>
+              <span aria-hidden="true">✕</span>
+            </button>
+          )}
+
+          {/* Busy departure slot shortcuts */}
+          {!timeFilter &&
+            demandClusters.slice(0, 3).map((c) => (
               <button
                 key={c.key}
                 type="button"
@@ -462,14 +464,56 @@ export function RidesFeedClient({
                   setDateFilter(c.date);
                   setTimeFilter(c.time);
                 }}
-                className="shrink-0 rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1 text-[11px] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                className="inline-flex h-9 shrink-0 items-center rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-medium text-[var(--ink)] transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
               >
-                {c.label} · {c.rideCount} ride{c.rideCount === 1 ? "" : "s"}
+                {c.label} · {c.rideCount}
               </button>
             ))}
-          </div>
-        )}
+
+          {fromFilter && toFilter && (
+            <button
+              type="button"
+              disabled={watchPending}
+              onClick={handleWatchSlot}
+              className="inline-flex h-9 shrink-0 items-center rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+            >
+              🔔 Watch route
+            </button>
+          )}
+
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex h-9 shrink-0 items-center px-2 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            >
+              Clear all
+            </button>
+          )}
+        </div>
       </section>
+
+      {/* Active HER Mode banner */}
+      <AnimatePresence>
+        {herMode && (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18 }}
+            className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--her-border)] bg-[var(--her-soft)] px-4 py-2.5 text-xs font-semibold text-[var(--her)]"
+          >
+            <span>HER Mode: verified women-only rides only.</span>
+            <button
+              type="button"
+              onClick={() => setHerMode(false)}
+              className="shrink-0 underline"
+            >
+              Show all
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Route watch feedback & active watched slots */}
       {watchMsg && (
@@ -484,12 +528,12 @@ export function RidesFeedClient({
       )}
 
       {activeWatches.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-semibold text-[var(--ink-muted)]">Watching:</span>
+        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
+          <span className="shrink-0 text-xs font-semibold text-[var(--ink-muted)]">Watching:</span>
           {activeWatches.map((w) => (
             <span
               key={w.id}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-[11px] font-medium text-[var(--ink)]"
+              className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] py-1 pl-3 pr-1.5 text-xs font-medium text-[var(--ink)]"
             >
               <span>
                 🔔 {placesById[w.from_place]?.short_name ?? w.from_place} →{" "}
@@ -499,7 +543,7 @@ export function RidesFeedClient({
                 type="button"
                 aria-label="Remove route watch"
                 onClick={() => handleDeleteWatch(w.id)}
-                className="ml-0.5 text-[var(--ink-muted)] hover:text-[var(--danger)]"
+                className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--danger)]"
               >
                 ✕
               </button>
@@ -508,16 +552,52 @@ export function RidesFeedClient({
         </div>
       )}
 
-      {/* Masonry Ride Grid */}
+      {/* Compact results bar + phone Grid/List density switcher */}
+      {filteredRides.length > 0 && (
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <p className="text-xs font-semibold text-[var(--ink-muted)]">
+            {filteredRides.length} {hasFilters ? "matching " : ""}ride{filteredRides.length === 1 ? "" : "s"}
+          </p>
+
+          <div
+            role="group"
+            aria-label="Card layout"
+            className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5 md:hidden"
+          >
+            <button
+              type="button"
+              aria-pressed={mobileLayout === "grid"}
+              onClick={() => setMobileLayout("grid")}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                mobileLayout === "grid" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+              }`}
+            >
+              Grid
+            </button>
+            <button
+              type="button"
+              aria-pressed={mobileLayout === "list"}
+              onClick={() => setMobileLayout("list")}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                mobileLayout === "list" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+              }`}
+            >
+              List
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Masonry Ride Grid (2-col default on phones, optional roomy 1-col list on phones, 3-4 cols on desktop) */}
       {filteredRides.length === 0 ? (
-        <div className="card-shadow rounded-[28px] border border-[var(--border)] bg-[var(--surface)] px-6 py-12 text-center">
+        <div className="card-shadow rounded-[28px] border border-[var(--border)] bg-[var(--surface)] px-6 py-10 text-center">
           <p className="text-base font-bold">No matching rides found</p>
           <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
             {hasFilters
               ? "Nobody has posted a ride within 60 minutes of that slot yet. Be the first!"
               : "No upcoming rides right now. Post yours and others going the same way can join."}
           </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+          <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:justify-center">
             <motion.button
               type="button"
               whileTap={{ scale: 0.97 }}
@@ -550,14 +630,29 @@ export function RidesFeedClient({
             )}
           </div>
         </div>
-      ) : (
-        <div className="columns-2 gap-3.5 md:columns-3 lg:columns-4">
+      ) : mobileLayout === "list" ? (
+        <div className="space-y-3 md:columns-3 md:gap-4 md:space-y-0 lg:columns-4">
           {filteredRides.map((ride, idx) => (
             <RideCard
               key={ride.id}
               ride={ride}
               placesById={placesById}
               routeEstimate={routeEstimates[routeKey(ride.from_place, ride.to_place)]}
+              layout="list"
+              index={idx}
+              onSelect={(r) => setSelectedRideId(r.id)}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="columns-2 gap-3 sm:gap-4 md:columns-3 lg:columns-4">
+          {filteredRides.map((ride, idx) => (
+            <RideCard
+              key={ride.id}
+              ride={ride}
+              placesById={placesById}
+              routeEstimate={routeEstimates[routeKey(ride.from_place, ride.to_place)]}
+              layout="grid"
               index={idx}
               onSelect={(r) => setSelectedRideId(r.id)}
             />
@@ -570,21 +665,28 @@ export function RidesFeedClient({
         <section aria-label="En-route rides passing your stop" className="space-y-3 pt-2">
           <div>
             <h2 className="text-sm font-bold tracking-tight text-[var(--ink)]">
-              En-route matches along the Visakhapatnam corridor
+              En-route rides passing your stop
             </h2>
             <p className="text-xs text-[var(--ink-muted)]">
-              These cabs are heading farther in the same direction and pass right by your stop — ask in chat to hop off on the way!
+              Headed farther along the Visakhapatnam corridor — ask in chat to hop off on the way.
             </p>
           </div>
-          <div className="columns-2 gap-3.5 md:columns-3 lg:columns-4">
+          <div
+            className={
+              mobileLayout === "list"
+                ? "space-y-3 md:columns-3 md:gap-4 md:space-y-0 lg:columns-4"
+                : "columns-2 gap-3 sm:gap-4 md:columns-3 lg:columns-4"
+            }
+          >
             {enRouteMatches.map((m, idx) => (
               <RideCard
                 key={`enroute-${m.ride.id}`}
                 ride={m.ride}
                 placesById={placesById}
                 routeEstimate={routeEstimates[routeKey(m.ride.from_place, m.ride.to_place)]}
-                badgeText="En-route match"
+                badgeText="En-route"
                 badgeTone="success"
+                layout={mobileLayout}
                 index={idx}
                 onSelect={(r) => setSelectedRideId(r.id)}
               />
@@ -608,7 +710,6 @@ export function RidesFeedClient({
         defaultTime={createPreset?.time ?? (timeFilter || undefined)}
         onCreated={({ id, fromPlace, toPlace }) => {
           setSelectedRideId(id);
-          // Suggest planning the return ride 3 days later
           const retDate = istDate(new Date(Date.now() + 3 * 86_400_000));
           setReturnSuggestion({ fromPlace: toPlace, toPlace: fromPlace, date: retDate });
         }}
@@ -631,5 +732,24 @@ export function RidesFeedClient({
 
       <ReportMemberSheet target={reportTarget} onClose={() => setReportTarget(null)} />
     </div>
+  );
+}
+
+function SearchMiniIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="8" />
+      <path d="m21 21-4.3-4.3" />
+    </svg>
+  );
+}
+
+function FilterIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="4" y1="6" x2="20" y2="6" />
+      <line x1="7" y1="12" x2="17" y2="12" />
+      <line x1="10" y1="18" x2="14" y2="18" />
+    </svg>
   );
 }

@@ -192,19 +192,19 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="space-y-3 sm:flex sm:items-end sm:justify-between sm:space-y-0">
         <div>
           <span className="inline-block rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--accent)]">
             Admin moderation
           </span>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">Campus safety &amp; overrides</h1>
+          <h1 className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">Campus safety &amp; overrides</h1>
         </div>
 
-        <div className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-1">
+        <div className="grid grid-cols-3 gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1 sm:inline-flex sm:rounded-full">
           <button
             type="button"
             onClick={() => setTab("reports")}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`h-10 rounded-xl px-3 text-xs font-semibold transition sm:h-9 sm:rounded-full sm:px-3.5 ${
               tab === "reports" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
             }`}
           >
@@ -213,7 +213,7 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
           <button
             type="button"
             onClick={() => setTab("rides")}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`h-10 rounded-xl px-3 text-xs font-semibold transition sm:h-9 sm:rounded-full sm:px-3.5 ${
               tab === "rides" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
             }`}
           >
@@ -222,7 +222,7 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
           <button
             type="button"
             onClick={() => setTab("users")}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`h-10 rounded-xl px-3 text-xs font-semibold transition sm:h-9 sm:rounded-full sm:px-3.5 ${
               tab === "users" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
             }`}
           >
@@ -254,28 +254,28 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
                 Trigger the T-3h/T-2h pg_cron seat-release job live without waiting 3 hours, or reset sample data.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
               <button
                 type="button"
                 disabled={pending}
                 onClick={runLiveRaceTest}
-                className="h-9 rounded-xl bg-[var(--ink)] px-3.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                className="h-10 rounded-xl bg-[var(--ink)] px-3.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
               >
-                Run live race test
+                Live race test
               </button>
               <button
                 type="button"
                 disabled={pending}
                 onClick={() => runDemoJobs(true)}
-                className="h-9 rounded-xl bg-[var(--accent)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                className="h-10 rounded-xl bg-[var(--accent)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
               >
-                Simulate T-2h release
+                Simulate T-2h
               </button>
               <button
                 type="button"
                 disabled={pending}
                 onClick={() => runDemoJobs(false)}
-                className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-50"
+                className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-50"
               >
                 Run cron now
               </button>
@@ -283,7 +283,7 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
                 type="button"
                 disabled={pending}
                 onClick={resetDemoWorld}
-                className="h-9 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)] disabled:opacity-50"
+                className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)] disabled:opacity-50"
               >
                 Reset demo
               </button>
@@ -379,7 +379,7 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                     {r.status === "PENDING" && (
                       <>
                         {r.reason === "HER_MISUSE" && !r.reported_blocked && r.reported_id !== currentUserId && (
@@ -388,7 +388,7 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
                             disabled={pending}
                             whileTap={{ scale: 0.97 }}
                             onClick={() => upholdAndBlock(r.id, r.reported_id)}
-                            className="h-9 rounded-xl bg-[var(--her)] px-3.5 text-xs font-semibold text-white"
+                            className="h-10 rounded-xl bg-[var(--her)] px-3.5 text-xs font-semibold text-white"
                           >
                             Uphold &amp; Block
                           </motion.button>
@@ -398,7 +398,7 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
                           disabled={pending}
                           whileTap={{ scale: 0.97 }}
                           onClick={() => resolveReport(r.id, true)}
-                          className="h-9 rounded-xl bg-[var(--danger)] px-3.5 text-xs font-semibold text-white"
+                          className="h-10 rounded-xl bg-[var(--danger)] px-3.5 text-xs font-semibold text-white"
                         >
                           Uphold
                         </motion.button>
@@ -406,7 +406,7 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
                           type="button"
                           disabled={pending}
                           onClick={() => resolveReport(r.id, false)}
-                          className="h-9 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 text-xs font-semibold"
+                          className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 text-xs font-semibold"
                         >
                           Dismiss
                         </button>
@@ -417,7 +417,7 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
                         type="button"
                         disabled={pending}
                         onClick={() => toggleBlock(r.reported_id, r.reported_blocked)}
-                        className="h-9 rounded-xl border border-[var(--border)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--danger)] hover:text-[var(--danger)]"
+                        className="h-10 rounded-xl border border-[var(--border)] px-3.5 text-xs font-semibold text-[var(--ink)] hover:border-[var(--danger)] hover:text-[var(--danger)]"
                       >
                         {r.reported_blocked ? "Unblock user" : "Block user"}
                       </button>
@@ -476,7 +476,7 @@ export function AdminClient({ currentUserId, isDemo, reports, rides, users, plac
             value={userSearch}
             onChange={(e) => setUserSearch(e.target.value)}
             placeholder="Search by name or email…"
-            className="h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm outline-none focus:border-[var(--accent)]"
+            className="h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-base outline-none focus:border-[var(--accent)] sm:text-sm"
           />
 
           <div className="space-y-2.5">
