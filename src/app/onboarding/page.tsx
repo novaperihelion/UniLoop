@@ -22,6 +22,9 @@ export default async function OnboardingPage() {
             initialName={profile.full_name ?? ""}
             initialPhone={profile.phone ?? ""}
             initialGender={profile.gender}
+            initialUpiId={profile.upi_id ?? ""}
+            initialUpiNumber={profile.upi_number ?? ""}
+            initialUpiQr={profile.upi_qr_data ?? null}
           />
         </div>
       </div>

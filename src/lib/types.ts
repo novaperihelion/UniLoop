@@ -24,6 +24,9 @@ export interface MyProfile {
   is_blocked: boolean;
   no_show_count: number;
   completed_rides: number;
+  upi_id: string | null;
+  upi_number: string | null;
+  upi_qr_data: string | null;
 }
 
 /** One row of the ride_feed view. */
@@ -75,6 +78,8 @@ export interface RidePrivateDetails {
   cab_plate: string | null;
   cab_model: string | null;
   payer_upi: string | null;
+  payer_upi_number: string | null;
+  payer_upi_qr: string | null;
 }
 
 export interface RideWatch {

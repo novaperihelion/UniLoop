@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 import { signOutAction } from "@/app/login/actions";
 import { saveProfileAction } from "@/app/profile/actions";
 import { PwaInstallCard } from "@/components/pwa-install-card";
+import { UpiCredentialsFields } from "@/components/upi-credentials-fields";
 import { rupees } from "@/lib/fare";
 import {
   clearEmergencyContact,
@@ -31,6 +32,9 @@ interface ProfileClientProps {
 export function ProfileClient({ profile, savings }: ProfileClientProps) {
   const [name, setName] = useState(profile.full_name ?? "");
   const [phone, setPhone] = useState(profile.phone ?? "");
+  const [upiId, setUpiId] = useState(profile.upi_id ?? "");
+  const [upiNumber, setUpiNumber] = useState(profile.upi_number ?? "");
+  const [upiQrData, setUpiQrData] = useState<string | null>(profile.upi_qr_data ?? null);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -52,7 +56,11 @@ export function ProfileClient({ profile, savings }: ProfileClientProps) {
     setSaved(false);
     setError(null);
     startTransition(async () => {
-      const res = await saveProfileAction(name, phone);
+      const res = await saveProfileAction(name, phone, null, {
+        upiId,
+        upiNumber,
+        upiQrData,
+      });
       if (!res.ok) {
         setError(res.error ?? "Could not update profile.");
         return;
@@ -227,6 +235,25 @@ export function ProfileClient({ profile, savings }: ProfileClientProps) {
               Set once during onboarding to protect HER Mode. Contact an admin if this needs correction.
             </p>
           </div>
+
+          <UpiCredentialsFields
+            mode="profile"
+            upiId={upiId}
+            upiNumber={upiNumber}
+            upiQrData={upiQrData}
+            onChangeUpiId={(val) => {
+              setUpiId(val);
+              setSaved(false);
+            }}
+            onChangeUpiNumber={(val) => {
+              setUpiNumber(val);
+              setSaved(false);
+            }}
+            onChangeUpiQrData={(val) => {
+              setUpiQrData(val);
+              setSaved(false);
+            }}
+          />
 
           {error && (
             <div role="alert" className="rounded-2xl bg-[var(--danger-soft)] px-4 py-3 text-xs font-medium text-[var(--danger)]">

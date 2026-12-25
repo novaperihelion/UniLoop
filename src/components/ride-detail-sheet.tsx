@@ -99,7 +99,10 @@ function RideDetailBody({
     cab_plate: "cab_plate" in ride ? ride.cab_plate : null,
     cab_model: "cab_model" in ride ? ride.cab_model : null,
     payer_upi: "payer_upi" in ride ? ride.payer_upi : null,
+    payer_upi_number: null,
+    payer_upi_qr: null,
   }));
+  const [privateDetailsLoaded, setPrivateDetailsLoaded] = useState(false);
   const [editingCab, setEditingCab] = useState(false);
   const [cabPlateInput, setCabPlateInput] = useState(() => ("cab_plate" in ride && ride.cab_plate ? ride.cab_plate : ""));
   const [cabModelInput, setCabModelInput] = useState(() => ("cab_model" in ride && ride.cab_model ? ride.cab_model : ""));
@@ -112,6 +115,9 @@ function RideDetailBody({
   const [copied, setCopied] = useState(false);
   const [calendarSaved, setCalendarSaved] = useState(false);
   const [splitCopied, setSplitCopied] = useState(false);
+  const [upiIdCopied, setUpiIdCopied] = useState(false);
+  const [upiNumberCopied, setUpiNumberCopied] = useState(false);
+  const [qrExpanded, setQrExpanded] = useState(false);
   const emergencyContact = useSyncExternalStore(
     subscribeEmergencyContact,
     readEmergencyContact,
@@ -176,6 +182,7 @@ function RideDetailBody({
     if (msgRes.ok && msgRes.data) mergeMessages(msgRes.data);
     if (privRes.ok && privRes.data) {
       setPrivateDetails(privRes.data);
+      setPrivateDetailsLoaded(true);
       if (!editingCabRef.current) {
         setCabPlateInput(privRes.data.cab_plate ?? "");
         setCabModelInput(privRes.data.cab_model ?? "");
@@ -198,6 +205,7 @@ function RideDetailBody({
       if (msgRes.ok && msgRes.data) mergeMessages(msgRes.data);
       if (privRes.ok && privRes.data) {
         setPrivateDetails(privRes.data);
+        setPrivateDetailsLoaded(true);
         if (!editingCabRef.current) {
           setCabPlateInput(privRes.data.cab_plate ?? "");
           setCabModelInput(privRes.data.cab_model ?? "");
@@ -335,7 +343,10 @@ function RideDetailBody({
       ]);
       if (mRes.ok && mRes.data) setMembers(mRes.data);
       if (msgRes.ok && msgRes.data) setMessages(msgRes.data);
-      if (privRes.ok && privRes.data) setPrivateDetails(privRes.data);
+      if (privRes.ok && privRes.data) {
+        setPrivateDetails(privRes.data);
+        setPrivateDetailsLoaded(true);
+      }
       router.refresh();
     });
   }
@@ -369,11 +380,21 @@ function RideDetailBody({
         setError(res.error ?? "Could not save cab details.");
         return;
       }
-      setPrivateDetails({
-        cab_plate: cabPlateInput.trim().toUpperCase() || null,
-        cab_model: cabModelInput.trim() || null,
-        payer_upi: payerUpiInput.trim().toLowerCase() || null,
-      });
+      const privRes = await getRidePrivateDetailsAction(ride.id);
+      if (privRes.ok && privRes.data) {
+        setPrivateDetails(privRes.data);
+        setPrivateDetailsLoaded(true);
+        setCabPlateInput(privRes.data.cab_plate ?? "");
+        setCabModelInput(privRes.data.cab_model ?? "");
+        setPayerUpiInput(privRes.data.payer_upi ?? "");
+      } else {
+        setPrivateDetails((prev) => ({
+          ...prev,
+          cab_plate: cabPlateInput.trim().toUpperCase() || null,
+          cab_model: cabModelInput.trim() || null,
+          payer_upi: payerUpiInput.trim().toLowerCase() || prev.payer_upi,
+        }));
+      }
       setEditingCab(false);
       setCabSaved(true);
       router.refresh();
@@ -614,6 +635,28 @@ function RideDetailBody({
     }
   }
 
+  async function handleCopyUpiId() {
+    if (!privateDetails.payer_upi) return;
+    try {
+      await navigator.clipboard.writeText(privateDetails.payer_upi);
+      setUpiIdCopied(true);
+      setTimeout(() => setUpiIdCopied(false), 2000);
+    } catch {
+      setUpiIdCopied(false);
+    }
+  }
+
+  async function handleCopyUpiNumber() {
+    if (!privateDetails.payer_upi_number) return;
+    try {
+      await navigator.clipboard.writeText(privateDetails.payer_upi_number);
+      setUpiNumberCopied(true);
+      setTimeout(() => setUpiNumberCopied(false), 2000);
+    } catch {
+      setUpiNumberCopied(false);
+    }
+  }
+
   function handleToggleWaitlist() {
     setError(null);
     startTransition(async () => {
@@ -630,6 +673,8 @@ function RideDetailBody({
   }
 
   const coRidersToSettle = (members ?? []).filter((m) => !m.is_creator);
+  const creatorMember = members?.find((m) => m.is_creator);
+  const ownerDisplayName = creatorMember?.full_name ?? ride.creator_name ?? "the ride admin";
 
   return (
     <BottomSheet
@@ -784,7 +829,7 @@ function RideDetailBody({
                     maxLength={80}
                     value={payerUpiInput}
                     onChange={(e) => setPayerUpiInput(e.target.value)}
-                    placeholder="Your UPI ID for fare split (e.g. name@okaxis)"
+                    placeholder="Ride UPI ID override (optional — uses Profile UPI by default)"
                     className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-base outline-none focus:border-[var(--accent)] sm:text-sm"
                   />
                   <div className="flex gap-2">
@@ -873,6 +918,142 @@ function RideDetailBody({
                   >
                     {splitCopied ? "Copied!" : "Copy split"}
                   </button>
+                </div>
+
+                {/* Fare verification prompt for non-admin riders before paying */}
+                {!isCreator && (
+                  <div
+                    role="note"
+                    className="rounded-xl border border-[var(--warning)]/35 bg-[var(--warning-soft)] px-3.5 py-3 text-xs leading-relaxed text-[var(--ink)]"
+                  >
+                    <p className="font-bold text-[var(--warning)]">
+                      Verify final fare directly with {ownerDisplayName}
+                    </p>
+                    <p className="mt-1">
+                      {rupees(ride.est_fare)} is an estimate. Check the actual cab fare directly with{" "}
+                      <span className="font-semibold">{ownerDisplayName}</span> before paying so you
+                      don&apos;t end up paying more than your real share.
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("chat")}
+                        className="inline-flex h-8 items-center rounded-lg border border-[var(--warning)]/35 bg-[var(--surface)] px-3 text-[11px] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                      >
+                        💬 Ask in chat
+                      </button>
+                      {creatorMember?.phone && (
+                        <a
+                          href={`tel:+91${creatorMember.phone}`}
+                          className="inline-flex h-8 items-center rounded-lg border border-[var(--warning)]/35 bg-[var(--surface)] px-3 text-[11px] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                        >
+                          📞 Call {ownerDisplayName.split(" ")[0]}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Ride Admin's UPI Credentials (QR Code, UPI ID, UPI Number) */}
+                <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-[var(--ink)]">
+                      {isCreator ? "Your UPI payment details" : `${ownerDisplayName}'s UPI details`}
+                    </p>
+                    {isCreator && (
+                      <Link
+                        href="/profile"
+                        onClick={onClose}
+                        className="text-[11px] font-semibold text-[var(--accent)] hover:underline"
+                      >
+                        Edit in Profile →
+                      </Link>
+                    )}
+                  </div>
+
+                  {!privateDetailsLoaded ? (
+                    <div className="space-y-2">
+                      <div className="h-10 animate-pulse rounded-lg bg-[var(--surface-muted)]" />
+                      <div className="h-10 animate-pulse rounded-lg bg-[var(--surface-muted)]" />
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {/* UPI QR Code */}
+                      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+                        <p className="text-[11px] font-semibold text-[var(--ink-muted)]">UPI QR Code</p>
+                        {privateDetails.payer_upi_qr ? (
+                          <div className="mt-2 flex flex-col items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setQrExpanded((v) => !v)}
+                              aria-label={qrExpanded ? "Shrink UPI QR code" : "Enlarge UPI QR code"}
+                              className="rounded-xl border border-[var(--border)] bg-white p-2 transition hover:border-[var(--accent)]"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={privateDetails.payer_upi_qr}
+                                alt={`${ownerDisplayName}'s UPI QR code`}
+                                className={`object-contain transition-all ${
+                                  qrExpanded ? "h-60 w-60" : "h-36 w-36"
+                                }`}
+                              />
+                            </button>
+                            <p className="text-[11px] text-[var(--ink-muted)]">
+                              {qrExpanded ? "Tap QR to shrink" : "Scan with any UPI app · Tap to enlarge"}
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="mt-1 text-xs font-medium text-[var(--ink-muted)]">Not available</p>
+                        )}
+                      </div>
+
+                      {/* UPI ID (copyable) */}
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-[var(--ink-muted)]">UPI ID</p>
+                          {privateDetails.payer_upi ? (
+                            <p className="break-all text-xs font-bold text-[var(--ink)]">
+                              {privateDetails.payer_upi}
+                            </p>
+                          ) : (
+                            <p className="text-xs font-medium text-[var(--ink-muted)]">Not available</p>
+                          )}
+                        </div>
+                        {privateDetails.payer_upi && (
+                          <button
+                            type="button"
+                            onClick={handleCopyUpiId}
+                            className="h-9 shrink-0 rounded-lg bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:bg-[var(--border)]"
+                          >
+                            {upiIdCopied ? "Copied ✓" : "Copy"}
+                          </button>
+                        )}
+                      </div>
+
+                      {/* UPI Number (optional, copyable) */}
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-[var(--ink-muted)]">UPI Number</p>
+                          {privateDetails.payer_upi_number ? (
+                            <p className="text-xs font-bold text-[var(--ink)]">
+                              +91 {privateDetails.payer_upi_number}
+                            </p>
+                          ) : (
+                            <p className="text-xs font-medium text-[var(--ink-muted)]">Not available</p>
+                          )}
+                        </div>
+                        {privateDetails.payer_upi_number && (
+                          <button
+                            type="button"
+                            onClick={handleCopyUpiNumber}
+                            className="h-9 shrink-0 rounded-lg bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:bg-[var(--border)]"
+                          >
+                            {upiNumberCopied ? "Copied ✓" : "Copy"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Co-rider 1-tap UPI & "I paid" */}

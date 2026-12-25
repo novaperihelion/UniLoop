@@ -612,6 +612,92 @@ describe("cab plate history, UPI settlement & passive route watches", () => {
     expect(fAlerts).toHaveLength(1);
     expect(mAlerts).toHaveLength(0);
   });
+
+  it("stores optional account UPI QR, UPI ID & UPI number privately and exposes them to ride members", async () => {
+    const owner = await t.makeUser("UPI Owner");
+    const ownerBlank = await t.makeUser("No UPI Owner");
+    const rider = await t.makeUser("UPI Rider");
+    const outsider = await t.makeUser("UPI Outsider");
+    const sampleQr = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+
+    // Optional: saving with null UPI values works cleanly
+    await t.as(
+      ownerBlank.id,
+      "select save_profile('No UPI Owner', '9876543210', null, null, null, null, true)",
+    );
+    const [blankProf] = await t.as<{ upi_id: string | null; upi_number: string | null; upi_qr_data: string | null }>(
+      ownerBlank.id,
+      "select upi_id, upi_number, upi_qr_data from get_my_profile()",
+    );
+    expect(blankProf.upi_id).toBeNull();
+    expect(blankProf.upi_number).toBeNull();
+    expect(blankProf.upi_qr_data).toBeNull();
+
+    // Invalid UPI inputs are rejected by Postgres validation
+    await expect(
+      t.as(owner.id, "select save_profile('UPI Owner', '9876543211', null, 'not-a-upi', null, null, true)"),
+    ).rejects.toThrow(/valid UPI ID/i);
+    await expect(
+      t.as(owner.id, "select save_profile('UPI Owner', '9876543211', null, null, '12345', null, true)"),
+    ).rejects.toThrow(/10-digit/i);
+    await expect(
+      t.as(owner.id, "select save_profile('UPI Owner', '9876543211', null, null, null, 'https://evil.example/qr.png', true)"),
+    ).rejects.toThrow(/PNG, JPEG, or WebP/i);
+
+    // Owner saves optional UPI credentials on their account
+    await t.as(
+      owner.id,
+      "select save_profile('UPI Owner', '9876543211', null, 'Owner.Gitam@OKAXIS', '9876501234', $1, true)",
+      [sampleQr],
+    );
+    const [savedProf] = await t.as<{ upi_id: string; upi_number: string; upi_qr_data: string }>(
+      owner.id,
+      "select upi_id, upi_number, upi_qr_data from get_my_profile()",
+    );
+    expect(savedProf.upi_id).toBe("owner.gitam@okaxis");
+    expect(savedProf.upi_number).toBe("9876501234");
+    expect(savedProf.upi_qr_data).toBe(sampleQr);
+
+    // Ride members see owner's account UPI QR, UPI ID & UPI number even before cab plate is logged
+    const rideId = await t.makeRide(owner.id, 6800, 4, 700, "campus", "vtz-airport");
+    await t.as(rider.id, "select join_ride($1, 1)", [rideId]);
+
+    await expect(t.as(outsider.id, "select * from get_ride_private_details($1)", [rideId])).rejects.toThrow(/Join the ride/);
+
+    const [priv] = await t.as<{
+      cab_plate: string | null;
+      payer_upi: string | null;
+      payer_upi_number: string | null;
+      payer_upi_qr: string | null;
+    }>(rider.id, "select * from get_ride_private_details($1)", [rideId]);
+    expect(priv.cab_plate).toBeNull();
+    expect(priv.payer_upi).toBe("owner.gitam@okaxis");
+    expect(priv.payer_upi_number).toBe("9876501234");
+    expect(priv.payer_upi_qr).toBe(sampleQr);
+
+    // Per-ride UPI ID overrides account UPI ID while preserving account QR & UPI number
+    await t.as(owner.id, "select update_ride_cab_and_upi($1, 'AP 31 AB 1234', 'Innova', 'override@ybl')", [rideId]);
+    const [priv2] = await t.as<{
+      payer_upi: string | null;
+      payer_upi_number: string | null;
+      payer_upi_qr: string | null;
+    }>(rider.id, "select * from get_ride_private_details($1)", [rideId]);
+    expect(priv2.payer_upi).toBe("override@ybl");
+    expect(priv2.payer_upi_number).toBe("9876501234");
+    expect(priv2.payer_upi_qr).toBe(sampleQr);
+
+    // When owner hasn't shared any UPI credentials, joined member gets cleanly nullable fields
+    const rideBlank = await t.makeRide(ownerBlank.id, 7000, 4, 700, "campus", "vtz-airport");
+    await t.as(rider.id, "select join_ride($1, 1)", [rideBlank]);
+    const [privBlank] = await t.as<{
+      payer_upi: string | null;
+      payer_upi_number: string | null;
+      payer_upi_qr: string | null;
+    }>(rider.id, "select * from get_ride_private_details($1)", [rideBlank]);
+    expect(privBlank.payer_upi).toBeNull();
+    expect(privBlank.payer_upi_number).toBeNull();
+    expect(privBlank.payer_upi_qr).toBeNull();
+  });
 });
 
 describe("demo seed", () => {

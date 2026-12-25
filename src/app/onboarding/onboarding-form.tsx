@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { saveProfileAction } from "@/app/profile/actions";
+import { UpiCredentialsFields } from "@/components/upi-credentials-fields";
 import type { Gender } from "@/lib/types";
 
 const GENDER_OPTIONS: { value: Gender; label: string }[] = [
@@ -17,15 +18,24 @@ export function OnboardingForm({
   initialName,
   initialPhone,
   initialGender,
+  initialUpiId = "",
+  initialUpiNumber = "",
+  initialUpiQr = null,
 }: {
   initialName: string;
   initialPhone: string;
   initialGender: Gender | null;
+  initialUpiId?: string;
+  initialUpiNumber?: string;
+  initialUpiQr?: string | null;
 }) {
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [phone, setPhone] = useState(initialPhone);
   const [gender, setGender] = useState<Gender | null>(initialGender);
+  const [upiId, setUpiId] = useState(initialUpiId);
+  const [upiNumber, setUpiNumber] = useState(initialUpiNumber);
+  const [upiQrData, setUpiQrData] = useState<string | null>(initialUpiQr);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -37,7 +47,11 @@ export function OnboardingForm({
       return;
     }
     startTransition(async () => {
-      const res = await saveProfileAction(name, phone, gender);
+      const res = await saveProfileAction(name, phone, gender, {
+        upiId,
+        upiNumber,
+        upiQrData,
+      });
       if (!res.ok) {
         setError(res.error ?? "Could not save profile.");
         return;
@@ -112,6 +126,17 @@ export function OnboardingForm({
           Selected once for <strong>HER</strong> (women-only) mode safety. Never shown publicly on ride cards.
         </p>
       </div>
+
+      {/* Optional UPI QR, UPI ID, and UPI Number — users can skip and continue immediately */}
+      <UpiCredentialsFields
+        mode="onboarding"
+        upiId={upiId}
+        upiNumber={upiNumber}
+        upiQrData={upiQrData}
+        onChangeUpiId={setUpiId}
+        onChangeUpiNumber={setUpiNumber}
+        onChangeUpiQrData={setUpiQrData}
+      />
 
       {error && (
         <div role="alert" className="rounded-2xl bg-[var(--danger-soft)] px-4 py-3 text-xs font-medium text-[var(--danger)]">

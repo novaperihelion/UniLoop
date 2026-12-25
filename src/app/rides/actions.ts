@@ -97,7 +97,13 @@ export async function getRidePrivateDetailsAction(
   const row = (Array.isArray(data) ? data[0] : data) as RidePrivateDetails | undefined;
   return {
     ok: true,
-    data: row ?? { cab_plate: null, cab_model: null, payer_upi: null },
+    data: row ?? {
+      cab_plate: null,
+      cab_model: null,
+      payer_upi: null,
+      payer_upi_number: null,
+      payer_upi_qr: null,
+    },
   };
 }
 
