@@ -38,6 +38,7 @@ const migrations = [
   "0012_waitlist_and_demo_tools.sql",
   "0013_luggage_tripcode_trust_checkin.sql",
   "0014_upi_safety_watches.sql",
+  "0015_complete_ride_rpc.sql",
 ];
 
 try {

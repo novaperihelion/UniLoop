@@ -243,6 +243,18 @@ export async function cancelRideAction(rideId: string): Promise<ActionResult> {
   return { ok: true };
 }
 
+export async function completeRideAction(rideId: string): Promise<ActionResult<Ride>> {
+  const supabase = await createSupabaseServer();
+  const { data, error } = await supabase.rpc("complete_ride", { p_ride: rideId });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/");
+  revalidatePath("/my-rides");
+  revalidatePath("/profile");
+  revalidatePath("/alerts");
+  return { ok: true, data: data as Ride };
+}
+
 export async function getRideMembersAction(rideId: string): Promise<ActionResult<RideMember[]>> {
   const supabase = await createSupabaseServer();
   const { data, error } = await supabase.rpc("get_ride_members", { p_ride: rideId });

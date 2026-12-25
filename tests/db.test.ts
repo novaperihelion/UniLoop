@@ -572,6 +572,17 @@ describe("cab plate history, UPI settlement & passive route watches", () => {
     expect(historyRow.cab_plate).toBe("AP 31 TV 4821");
     expect(historyRow.cab_model).toBe("White Dzire");
     expect(historyRow.my_paid_confirmed_at).not.toBeNull();
+    // Non-owner cannot mark completed, owner can, and co-rider is notified
+    const rManual = await t.makeRide(owner.id, 3600);
+    await t.as(rider.id, "select join_ride($1)", [rManual]);
+    await expect(t.as(rider.id, "select complete_ride($1)", [rManual])).rejects.toThrow(/owner/i);
+    const doneRows = await t.as<{ status: string }>(owner.id, "select status from complete_ride($1)", [rManual]);
+    expect(doneRows[0].status).toBe("COMPLETED");
+    const doneNotif = await t.admin("select kind from notifications where user_id = $1 and ride_id = $2", [
+      rider.id,
+      rManual,
+    ]);
+    expect(doneNotif.map((n) => n.kind)).toContain("RIDE_COMPLETED");
   });
 
   it("notifies passive route watchers when a matching ride is posted (respecting HER Mode)", async () => {

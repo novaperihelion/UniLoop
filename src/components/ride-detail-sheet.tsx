@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   acceptTimeChangeAction,
   cancelRideAction,
+  completeRideAction,
   confirmFareReceivedAction,
   confirmSeatAction,
   getRideMembersAction,
@@ -488,6 +489,26 @@ function RideDetailBody({
       const res = await cancelRideAction(ride.id);
       if (!res.ok) {
         setError(res.error ?? "Could not cancel ride.");
+        return;
+      }
+      router.refresh();
+      onClose();
+    });
+  }
+
+  function handleComplete() {
+    if (
+      !window.confirm(
+        "Mark this ride as completed? It will move to My rides → Past (saved cab details, chat & UPI stay accessible).",
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    startTransition(async () => {
+      const res = await completeRideAction(ride.id);
+      if (!res.ok) {
+        setError(res.error ?? "Could not complete ride.");
         return;
       }
       router.refresh();
@@ -1536,27 +1557,38 @@ function RideDetailBody({
                 ) : (
                   <div className="space-y-2">
                     {isCreator && !editingTime && !editingFare && (
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
+                      <>
+                        <motion.button
                           type="button"
                           disabled={pending}
-                          onClick={() => setEditingTime(true)}
-                          className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                          whileTap={{ scale: 0.98 }}
+                          onClick={handleComplete}
+                          className="flex h-11 w-full items-center justify-center rounded-2xl bg-[var(--success)] text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
                         >
-                          Change time
-                        </button>
-                        <button
-                          type="button"
-                          disabled={pending}
-                          onClick={() => {
-                            setNewFare(ride.est_fare);
-                            setEditingFare(true);
-                          }}
-                          className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
-                        >
-                          Update fare
-                        </button>
-                      </div>
+                          {pending ? "Completing…" : "Mark ride completed ✓"}
+                        </motion.button>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={pending}
+                            onClick={() => setEditingTime(true)}
+                            className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                          >
+                            Change time
+                          </button>
+                          <button
+                            type="button"
+                            disabled={pending}
+                            onClick={() => {
+                              setNewFare(ride.est_fare);
+                              setEditingFare(true);
+                            }}
+                            className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+                          >
+                            Update fare
+                          </button>
+                        </div>
+                      </>
                     )}
 
                     <div className="flex gap-2">
