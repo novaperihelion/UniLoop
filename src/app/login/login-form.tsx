@@ -9,14 +9,15 @@ interface LoginFormProps {
   allowedDomain: string;
   demoEnabled: boolean;
   nextPath: string;
+  initialError?: string | null;
 }
 
-export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormProps) {
+export function LoginForm({ allowedDomain, demoEnabled, nextPath, initialError = null }: LoginFormProps) {
   const router = useRouter();
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [info, setInfo] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<"otp" | "verify" | "student" | "student2" | "admin" | null>(null);
   const [pending, startTransition] = useTransition();
@@ -28,13 +29,15 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
     setBusyAction("otp");
     startTransition(async () => {
       try {
-        const res = await sendOtpAction(email);
+        const res = await sendOtpAction(email, nextPath);
         if (!res.ok) {
-          setError(res.error ?? "Could not send code.");
+          setError(res.error ?? "Could not send sign-in email.");
           return;
         }
         setStep("code");
-        setInfo(`We sent a 6-digit login code to ${email.trim().toLowerCase()}.`);
+        setInfo(
+          `Sign-in email sent to ${email.trim().toLowerCase()}. Tap the "Sign in" link in your email (open in this browser) — or enter the 6-digit code below if shown.`,
+        );
       } finally {
         setBusyAction(null);
       }
@@ -119,7 +122,7 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
               whileTap={{ scale: 0.98 }}
               className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
             >
-              {busyAction === "otp" ? "Sending code…" : "Send one-time code"}
+              {busyAction === "otp" ? "Sending email…" : "Send sign-in link / code"}
             </motion.button>
           </motion.form>
         ) : (
@@ -134,7 +137,7 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
           >
             <div>
               <label htmlFor="otp" className="block text-sm font-semibold text-[var(--ink)]">
-                6-digit code
+                Have a 6-digit code? Enter it here
               </label>
               <input
                 id="otp"
@@ -148,6 +151,9 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
                 placeholder="123456"
                 className="mt-1.5 h-12 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 text-center text-lg font-semibold tracking-[0.25em] text-[var(--ink)] outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
               />
+              <p className="mt-1.5 text-xs text-[var(--ink-muted)]">
+                If your email has a <strong>Sign in</strong> button instead of a code, just tap that link to log straight in.
+              </p>
             </div>
 
             <motion.button

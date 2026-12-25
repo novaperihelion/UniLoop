@@ -1,5 +1,6 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { allowedEmailDomain, demoPassword } from "@/lib/env";
 import { emailAllowed } from "@/lib/fare";
@@ -10,7 +11,10 @@ export interface AuthActionResult {
   error?: string;
 }
 
-export async function sendOtpAction(emailRaw: string): Promise<AuthActionResult> {
+export async function sendOtpAction(
+  emailRaw: string,
+  nextPath?: string,
+): Promise<AuthActionResult> {
   const email = emailRaw.trim().toLowerCase();
   const domain = allowedEmailDomain();
 
@@ -23,10 +27,30 @@ export async function sendOtpAction(emailRaw: string): Promise<AuthActionResult>
     };
   }
 
+  const h = await headers();
+  const originHeader = h.get("origin");
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  const proto =
+    h.get("x-forwarded-proto") ??
+    (host?.startsWith("localhost") || host?.startsWith("127.0.0.1") ? "http" : "https");
+  const baseUrl =
+    originHeader && /^https?:\/\//.test(originHeader)
+      ? originHeader
+      : host
+        ? `${proto}://${host}`
+        : undefined;
+  const safeNext = nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/";
+  const emailRedirectTo = baseUrl
+    ? `${baseUrl}/auth/callback${safeNext !== "/" ? `?next=${encodeURIComponent(safeNext)}` : ""}`
+    : undefined;
+
   const supabase = await createSupabaseServer();
   const { error } = await supabase.auth.signInWithOtp({
     email,
-    options: { shouldCreateUser: true },
+    options: {
+      shouldCreateUser: true,
+      emailRedirectTo,
+    },
   });
 
   if (error) {

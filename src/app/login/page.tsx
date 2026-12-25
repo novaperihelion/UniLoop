@@ -6,7 +6,7 @@ import { LoginForm } from "./login-form";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; error?: string }>;
 }) {
   const profile = await getCurrentProfile();
   if (profile) {
@@ -14,7 +14,7 @@ export default async function LoginPage({
     redirect("/");
   }
 
-  const { next } = await searchParams;
+  const { next, error } = await searchParams;
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
 
   return (
@@ -34,6 +34,7 @@ export default async function LoginPage({
           allowedDomain={allowedEmailDomain()}
           demoEnabled={Boolean(demoPassword())}
           nextPath={safeNext}
+          initialError={error ?? null}
         />
       </div>
 
