@@ -146,7 +146,8 @@ export function RidesFeedClient({
       return true;
     });
 
-    if (sortBy === "cheapest") {
+    const hasRouteSelection = Boolean(fromFilter || toFilter || queryFilter.trim());
+    if (hasRouteSelection && sortBy === "cheapest") {
       return [...matched].sort((a, b) => {
         const shareA = a.i_am_member ? a.share_now : a.share_if_join;
         const shareB = b.i_am_member ? b.share_now : b.share_if_join;
@@ -157,6 +158,8 @@ export function RidesFeedClient({
 
     return matched;
   }, [rides, placesById, herMode, fromFilter, toFilter, queryFilter, dateFilter, timeFilter, sortBy]);
+
+  const showSortToggle = Boolean((fromFilter || toFilter || queryFilter.trim()) && filteredRides.length > 1);
 
   const advancedFilterCount =
     (fromFilter ? 1 : 0) + (toFilter ? 1 : 0) + (dateFilter ? 1 : 0) + (timeFilter ? 1 : 0);
@@ -589,32 +592,34 @@ export function RidesFeedClient({
           </p>
 
           <div className="flex items-center gap-2">
-            <div
-              role="group"
-              aria-label="Sort rides"
-              className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5"
-            >
-              <button
-                type="button"
-                aria-pressed={sortBy === "soonest"}
-                onClick={() => setSortBy("soonest")}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  sortBy === "soonest" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
-                }`}
+            {showSortToggle && (
+              <div
+                role="group"
+                aria-label="Sort rides"
+                className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5"
               >
-                Soonest
-              </button>
-              <button
-                type="button"
-                aria-pressed={sortBy === "cheapest"}
-                onClick={() => setSortBy("cheapest")}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  sortBy === "cheapest" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
-                }`}
-              >
-                Cheapest
-              </button>
-            </div>
+                <button
+                  type="button"
+                  aria-pressed={sortBy === "soonest"}
+                  onClick={() => setSortBy("soonest")}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                    sortBy === "soonest" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+                  }`}
+                >
+                  Soonest
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={sortBy === "cheapest"}
+                  onClick={() => setSortBy("cheapest")}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                    sortBy === "cheapest" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)]"
+                  }`}
+                >
+                  Cheapest
+                </button>
+              </div>
+            )}
 
             <div
               role="group"
