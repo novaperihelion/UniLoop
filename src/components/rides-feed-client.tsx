@@ -337,10 +337,10 @@ export function RidesFeedClient({
             <SearchMiniIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
             <input
               type="search"
-              aria-label="Where to? Search destination, pickup, or flight and train number"
+              aria-label="Search place, flight or train number, or note"
               value={queryFilter}
               onChange={(e) => setQueryFilter(e.target.value)}
-              placeholder="Where to? Airport, Station, 6E-512…"
+              placeholder="Search place, flight #, or note…"
               className="h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] pl-10 pr-3.5 text-base font-medium outline-none transition focus:border-[var(--accent)] sm:text-sm"
             />
           </div>

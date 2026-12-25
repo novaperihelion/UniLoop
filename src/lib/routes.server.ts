@@ -25,6 +25,10 @@ const PLACES_AUTOCOMPLETE_ENDPOINT = "https://places.googleapis.com/v1/places:au
 const PLACES_FIELD_MASK =
   "suggestions.placePrediction.placeId,suggestions.placePrediction.text.text,suggestions.placePrediction.structuredFormat,suggestions.placePrediction.distanceMeters";
 
+const PLACES_NEARBY_ENDPOINT = "https://places.googleapis.com/v1/places:searchNearby";
+const PLACES_NEARBY_FIELD_MASK =
+  "places.id,places.displayName,places.shortFormattedAddress,places.addressComponents";
+
 // Visakhapatnam metropolitan search-restriction circle (viewport area only, not a place coordinate)
 const VIZAG_AREA_CENTER = { latitude: 17.75, longitude: 83.31 };
 const VIZAG_AREA_RADIUS_METERS = 50000.0;
@@ -68,6 +72,25 @@ type AutocompleteCacheEntry =
 
 const autocompleteCache = new Map<string, AutocompleteCacheEntry>();
 const autocompleteInFlight = new Map<string, Promise<PlaceAutocompleteResult>>();
+
+export type ReverseLookupResult =
+  | {
+      ok: true;
+      provider: "google_maps" | "osm";
+      label: string;
+      placeId?: string;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+type NearbyCacheEntry =
+  | { ok: true; provider: "google_maps" | "osm"; label: string; placeId?: string; expiresAt: number }
+  | { ok: false; status: number; error: string; expiresAt: number };
+
+const nearbyCache = new Map<string, NearbyCacheEntry>();
+const nearbyInFlight = new Map<string, Promise<ReverseLookupResult>>();
 
 export type RouteEstimateResult =
   | { ok: true; data: RouteEstimate }
@@ -286,6 +309,206 @@ export async function suggestPlaces(input: {
   })();
 
   autocompleteInFlight.set(cacheKey, promise);
+  return promise;
+}
+
+/**
+ * Resolves user-consented GPS coordinates (triggered explicitly via button tap)
+ * into a concise pickup label using Places API (New) Nearby Search when
+ * GOOGLE_MAPS_API_KEY is configured, or a separate zero-key OpenStreetMap
+ * Nominatim lookup when no Google key is set (never mixing results).
+ */
+export async function reverseLookupCoordinates(input: {
+  latitude: number;
+  longitude: number;
+}): Promise<ReverseLookupResult> {
+  const { latitude, longitude } = input;
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
+    return { ok: false, error: "Invalid coordinates received from device." };
+  }
+
+  const apiKey = googleMapsApiKey();
+  const cacheKey = `${apiKey ? "g" : "o"}:${latitude.toFixed(3)},${longitude.toFixed(3)}`;
+  const now = Date.now();
+  const cached = nearbyCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    return cached.ok
+      ? { ok: true, provider: cached.provider, label: cached.label, placeId: cached.placeId }
+      : { ok: false, error: cached.error };
+  }
+
+  const existing = nearbyInFlight.get(cacheKey);
+  if (existing) return existing;
+
+  const promise = (async (): Promise<ReverseLookupResult> => {
+    try {
+      if (apiKey) {
+        const res = await fetch(PLACES_NEARBY_ENDPOINT, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": apiKey,
+            "X-Goog-FieldMask": PLACES_NEARBY_FIELD_MASK,
+            "X-Goog-Maps-Solution-ID": "gmp_git_agentskills_v1",
+          },
+          body: JSON.stringify({
+            maxResultCount: 3,
+            rankPreference: "DISTANCE",
+            languageCode: "en",
+            regionCode: "in",
+            locationRestriction: {
+              circle: {
+                center: { latitude, longitude },
+                radius: 500.0,
+              },
+            },
+          }),
+          cache: "no-store",
+        });
+
+        if (!res.ok) {
+          const error =
+            res.status === 429
+              ? "Location lookup daily quota reached. Please type your pickup manually."
+              : res.status === 403
+                ? "Places API (New) is not enabled for this key. Please type your pickup manually."
+                : `Could not resolve current location (${res.status}).`;
+
+          if (res.status === 400 || res.status === 403 || res.status === 429) {
+            nearbyCache.set(cacheKey, {
+              ok: false,
+              status: res.status,
+              error,
+              expiresAt: Date.now() + ERROR_LATCH_MS,
+            });
+          }
+          return { ok: false, error };
+        }
+
+        const json = (await res.json()) as {
+          places?: Array<{
+            id?: string;
+            displayName?: { text?: string };
+            shortFormattedAddress?: string;
+            addressComponents?: Array<{ longText?: string; types?: string[] }>;
+          }>;
+        };
+
+        const place = json.places?.[0];
+        if (!place) {
+          return {
+            ok: false,
+            error: "No landmark found right at your GPS spot — please type your pickup.",
+          };
+        }
+
+        const pickComponent = (types: string[]) =>
+          place.addressComponents?.find((c) =>
+            (c.types ?? []).some((t) => types.includes(t)),
+          )?.longText;
+
+        const parts = Array.from(
+          new Set(
+            [
+              pickComponent(["sublocality_level_2", "neighborhood", "route"]),
+              pickComponent(["sublocality_level_1", "sublocality"]),
+              pickComponent(["locality"]),
+            ].filter((x): x is string => Boolean(x && x.trim())),
+          ),
+        );
+
+        const rawLabel =
+          parts.length >= 2
+            ? parts.join(", ")
+            : place.shortFormattedAddress?.trim() ||
+              place.displayName?.text?.trim() ||
+              parts[0] ||
+              "";
+
+        const label = rawLabel.slice(0, 120);
+        if (!label) {
+          return { ok: false, error: "Could not read street name — please type your pickup." };
+        }
+
+        nearbyCache.set(cacheKey, {
+          ok: true,
+          provider: "google_maps",
+          label,
+          placeId: place.id,
+          expiresAt: Date.now() + AUTOCOMPLETE_TTL_MS,
+        });
+        return { ok: true, provider: "google_maps", label, placeId: place.id };
+      }
+
+      // Separate zero-key fallback (OpenStreetMap Nominatim) only when no Google key is present
+      const url = new URL("https://nominatim.openstreetmap.org/reverse");
+      url.searchParams.set("format", "jsonv2");
+      url.searchParams.set("lat", String(latitude));
+      url.searchParams.set("lon", String(longitude));
+      url.searchParams.set("accept-language", "en");
+
+      const res = await fetch(url.toString(), {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "UniLoopCampusCabPool/1.0",
+        },
+        cache: "no-store",
+      });
+
+      if (!res.ok) {
+        return { ok: false, error: "Location lookup unavailable — please type your pickup." };
+      }
+
+      const json = (await res.json()) as {
+        name?: string;
+        display_name?: string;
+        address?: {
+          road?: string;
+          neighbourhood?: string;
+          suburb?: string;
+          city?: string;
+          town?: string;
+          village?: string;
+        };
+      };
+
+      const addr = json.address;
+      const parts = Array.from(
+        new Set(
+          [
+            json.name || addr?.neighbourhood || addr?.road,
+            addr?.suburb,
+            addr?.city || addr?.town || addr?.village,
+          ].filter((x): x is string => Boolean(x && x.trim())),
+        ),
+      );
+      const label = (parts.join(", ") || json.display_name || "").slice(0, 120);
+      if (!label) {
+        return { ok: false, error: "Could not identify address — please type your pickup." };
+      }
+
+      nearbyCache.set(cacheKey, {
+        ok: true,
+        provider: "osm",
+        label,
+        expiresAt: Date.now() + AUTOCOMPLETE_TTL_MS,
+      });
+      return { ok: true, provider: "osm", label };
+    } catch {
+      return { ok: false, error: "Could not resolve your GPS location. Please type it manually." };
+    } finally {
+      nearbyInFlight.delete(cacheKey);
+    }
+  })();
+
+  nearbyInFlight.set(cacheKey, promise);
   return promise;
 }
 

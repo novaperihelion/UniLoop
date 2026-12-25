@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
-import { createRideAction, getRouteEstimateAction } from "@/app/rides/actions";
+import { createRideAction, getRouteEstimateAction, locatePickupAction } from "@/app/rides/actions";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { ExternalRideLinksBar } from "@/components/external-ride-links";
 import { LocationAutocompleteInput } from "@/components/location-autocomplete-input";
@@ -69,6 +69,8 @@ export function CreateRideSheet({
   const [note, setNote] = useState("");
   const [showExtras, setShowExtras] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [locatingGps, setLocatingGps] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState<string | null>(null);
   const [routeEstimate, setRouteEstimate] = useState<RouteEstimate | null>(null);
   const [loadingRoute, setLoadingRoute] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -155,6 +157,48 @@ export function CreateRideSheet({
     setToText(fromText);
     setFromPlaceId(toPlaceId);
     setToPlaceId(fromPlaceId);
+  }
+
+  function handleUseCurrentLocation() {
+    if (locatingGps) return;
+    setError(null);
+    setGpsStatus(null);
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setGpsStatus("Location is not supported in this browser — type your pickup above.");
+      return;
+    }
+    setLocatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const res = await locatePickupAction({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        });
+        setLocatingGps(false);
+        if (!res.ok) {
+          setGpsStatus(res.error);
+          return;
+        }
+        setFromPlace(res.label);
+        setFromText(res.label);
+        setFromPlaceId(res.placeId);
+        updateSuggestedFare(res.label, toPlace);
+        setGpsStatus(
+          res.provider === "google_maps"
+            ? "Pickup set from GPS · Powered by Google"
+            : "Pickup set from GPS",
+        );
+      },
+      (geoErr) => {
+        setLocatingGps(false);
+        if (geoErr.code === geoErr.PERMISSION_DENIED) {
+          setGpsStatus("Location permission denied — just type your pickup location above.");
+        } else {
+          setGpsStatus("Could not get GPS signal — try again or type your pickup above.");
+        }
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60_000 },
+    );
   }
 
   function updateSuggestedFare(nextFrom: string, nextTo: string) {
@@ -246,9 +290,28 @@ export function CreateRideSheet({
                   setFromPlace(storedValue);
                   setFromText(displayText);
                   setFromPlaceId(placeId);
+                  setGpsStatus(null);
                   updateSuggestedFare(storedValue, toPlace);
                 }}
               />
+
+              {/* Optional user-initiated GPS pickup helper (never runs automatically) */}
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={locatingGps}
+                  onClick={handleUseCurrentLocation}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-60"
+                >
+                  <span aria-hidden="true">📍</span>
+                  <span>{locatingGps ? "Finding your location…" : "Use my current location"}</span>
+                </button>
+                {gpsStatus && (
+                  <span className="text-[11px] font-medium text-[var(--ink-muted)]">
+                    {gpsStatus}
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Connector bridge + inline Swap control */}

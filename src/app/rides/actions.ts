@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import {
   getLiveRouteEstimate,
+  reverseLookupCoordinates,
   suggestPlaces,
   type PlaceAutocompleteResult,
+  type ReverseLookupResult,
   type RouteEstimateResult,
 } from "@/lib/routes.server";
 import { createSupabaseServer } from "@/lib/supabase/server";
@@ -306,6 +308,13 @@ export async function suggestPlacesAction(input: {
   sessionToken?: string;
 }): Promise<PlaceAutocompleteResult> {
   return suggestPlaces(input);
+}
+
+export async function locatePickupAction(input: {
+  latitude: number;
+  longitude: number;
+}): Promise<ReverseLookupResult> {
+  return reverseLookupCoordinates(input);
 }
 
 export async function getRouteEstimateAction(input: {
