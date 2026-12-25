@@ -400,45 +400,8 @@ export function RidesFeedClient({
         {/* Row 2: Route, Date & Time filters — collapsed by default on phones, always visible on desktop */}
         <div
           id="route-time-filters"
-          className={`${filtersOpen ? "mt-3 space-y-2.5" : "hidden md:mt-3 md:block md:space-y-2.5"}`}
+          className={`${filtersOpen ? "mt-3 block" : "hidden md:mt-3 md:block"}`}
         >
-          {/* 1-tap popular Visakhapatnam route shortcuts */}
-          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
-            <span className="shrink-0 text-[11px] font-semibold text-[var(--ink-muted)]">
-              Popular:
-            </span>
-            {[
-              { label: "GITAM → Airport", from: "campus", to: "vtz-airport" },
-              { label: "GITAM → Station", from: "campus", to: "vskp-station" },
-              { label: "Airport → GITAM", from: "vtz-airport", to: "campus" },
-            ].map((preset) => {
-              const active = fromFilter === preset.from && toFilter === preset.to;
-              return (
-                <button
-                  key={preset.label}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    if (active) {
-                      setFromFilter("");
-                      setToFilter("");
-                    } else {
-                      setFromFilter(preset.from);
-                      setToFilter(preset.to);
-                    }
-                  }}
-                  className={`h-8 shrink-0 rounded-full border px-3 text-xs font-semibold transition ${
-                    active
-                      ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                      : "border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--accent)]"
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
-          </div>
-
           <div className="grid gap-2.5 md:grid-cols-[1fr_auto_1fr_1fr_1fr]">
             {/* From + Swap on mobile */}
             <div className="flex items-center gap-2 md:contents">

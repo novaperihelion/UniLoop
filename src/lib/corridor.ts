@@ -1,6 +1,5 @@
-// Visakhapatnam NH-16 / Beach-to-Airport corridor graph for en-route matching,
-// demand cluster pills, and standard NPCI UPI payment deep links.
-import { formatDay, istDate, istTime } from "@/lib/time";
+// Visakhapatnam NH-16 / Beach-to-Airport corridor graph for en-route matching
+// and standard NPCI UPI payment deep links.
 import type { Place, Ride } from "@/lib/types";
 
 interface CorridorNode {
@@ -82,64 +81,6 @@ export function findEnRouteMatches(
   }
 
   return matches.slice(0, 4);
-}
-
-export interface DemandCluster {
-  key: string;
-  date: string;
-  time: string; // midpoint HH:mm for ±60m search
-  label: string;
-  rideCount: number;
-  seatsOpen: number;
-}
-
-/**
- * Groups upcoming OPEN rides into 2-hour IST demand windows so students with
- * flexible schedules can tap a busy slot and split a cheaper cab.
- */
-export function computeDemandClusters(rides: Ride[], now: Date = new Date()): DemandCluster[] {
-  const buckets = new Map<
-    string,
-    { date: string; startHour: number; rides: Ride[]; seatsOpen: number }
-  >();
-
-  for (const r of rides) {
-    if (r.status !== "OPEN" || r.seats_left <= 0) continue;
-    const d = istDate(r.depart_at);
-    const hm = istTime(r.depart_at);
-    const hour = Number(hm.slice(0, 2));
-    const startHour = Math.floor(hour / 2) * 2;
-    const key = `${d}-${startHour}`;
-    const existing = buckets.get(key);
-    if (existing) {
-      existing.rides.push(r);
-      existing.seatsOpen += r.seats_left;
-    } else {
-      buckets.set(key, { date: d, startHour, rides: [r], seatsOpen: r.seats_left });
-    }
-  }
-
-  const fmtHour = (h: number) => {
-    const h12 = h % 12 === 0 ? 12 : h % 12;
-    return `${h12}${h < 12 ? "am" : "pm"}`;
-  };
-
-  return Array.from(buckets.entries())
-    .map(([key, b]) => {
-      const midHour = Math.min(23, b.startHour + 1);
-      const sampleIso = b.rides[0].depart_at;
-      const dayLabel = formatDay(sampleIso, now);
-      return {
-        key,
-        date: b.date,
-        time: `${String(midHour).padStart(2, "0")}:00`,
-        label: `${dayLabel} · ${fmtHour(b.startHour)}–${fmtHour((b.startHour + 2) % 24)}`,
-        rideCount: b.rides.length,
-        seatsOpen: b.seatsOpen,
-      };
-    })
-    .sort((a, b) => b.rideCount - a.rideCount || a.key.localeCompare(b.key))
-    .slice(0, 4);
 }
 
 /**

@@ -1,5 +1,5 @@
 // Client-safe helpers for route distance/ETA formatting, smart cab fare
-// estimation, and pre-filled Uber / Rapido / Google Maps deep links.
+// estimation, and pre-filled Uber & Google Maps deep links.
 import type { Place } from "@/lib/types";
 
 export interface LatLngPoint {
@@ -92,11 +92,10 @@ export function routeKey(fromPlace: string, toPlace: string): string {
 export interface ExternalRideLinks {
   googleMapsUrl: string;
   uberUrl: string;
-  rapidoUrl: string;
 }
 
 /**
- * Builds pre-filled deep links for Google Maps, Uber, and Rapido.
+ * Builds pre-filled deep links for Google Maps and Uber.
  * Uses live coordinates returned by Google Maps Routes API when available,
  * and clean address strings otherwise.
  */
@@ -141,8 +140,5 @@ export function buildExternalRideLinks(input: {
   }
   const uberUrl = `https://m.uber.com/ul/?${uberParams.toString()}`;
 
-  // 3) Rapido launcher (Rapido does not publish a public pickup/drop URL API)
-  const rapidoUrl = "https://www.rapido.bike/";
-
-  return { googleMapsUrl, uberUrl, rapidoUrl };
+  return { googleMapsUrl, uberUrl };
 }

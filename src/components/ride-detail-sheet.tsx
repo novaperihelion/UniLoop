@@ -794,7 +794,7 @@ function RideDetailBody({
               </div>
             )}
 
-            {/* Pre-filled Uber / Rapido / Google Maps links */}
+            {/* Pre-filled Uber & Google Maps links */}
             <ExternalRideLinksBar
               fromPlace={ride.from_place}
               toPlace={ride.to_place}
@@ -1093,7 +1093,7 @@ function RideDetailBody({
               </div>
             )}
 
-            {/* Non-members: collapsible Uber / Rapido / Maps bar so Join CTA stays front & center */}
+            {/* Non-members: collapsible Uber & Maps bar so Join CTA stays front & center */}
             {!isMember && (
               <div>
                 <button
@@ -1102,7 +1102,7 @@ function RideDetailBody({
                   onClick={() => setShowLivePrices((v) => !v)}
                   className="flex h-10 w-full items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 text-xs font-semibold text-[var(--ink)]"
                 >
-                  <span>Check live Uber / Rapido / Maps prices</span>
+                  <span>Check live Uber price &amp; Google Maps route</span>
                   <span className="text-[var(--ink-muted)]">{showLivePrices ? "Hide ▲" : "Show ▼"}</span>
                 </button>
                 {showLivePrices && (

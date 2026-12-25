@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildUpiLink, computeDemandClusters, findEnRouteMatches } from "@/lib/corridor";
+import { buildUpiLink, findEnRouteMatches } from "@/lib/corridor";
 import { emailAllowed, normalisePhone, shareFor } from "@/lib/fare";
 import { cabFitFor, formatTripCode } from "@/lib/luggage";
 import { findSimilarOpenRides, matchesPlace } from "@/lib/places-match";
@@ -79,7 +79,7 @@ describe("route smart fare and external deep links", () => {
     expect(getPlaceAddress("NAD Junction")).toBe("NAD Junction, Visakhapatnam, Andhra Pradesh, India");
   });
 
-  it("builds Uber, Rapido, and Google Maps deep links with coordinates when available", () => {
+  it("builds Uber and Google Maps deep links with coordinates when available", () => {
     const links = buildExternalRideLinks({
       fromPlace: "campus",
       toPlace: "vtz-airport",
@@ -98,7 +98,6 @@ describe("route smart fare and external deep links", () => {
     expect(links.googleMapsUrl).toContain("17.7815%2C83.3772");
     expect(links.uberUrl).toContain("m.uber.com/ul/");
     expect(links.uberUrl).toContain("17.7212");
-    expect(links.rapidoUrl).toContain("rapido.bike");
   });
 });
 
@@ -165,7 +164,7 @@ describe("smart place matching and duplicate ride detection", () => {
     expect(formatTripCode("12727")).toBe("🚆 12727");
   });
 
-  it("matches Visakhapatnam corridor en-route rides, demand clusters, and UPI deep links", () => {
+  it("matches Visakhapatnam corridor en-route rides and UPI deep links", () => {
     const baseMs = new Date("2026-12-25T10:00:00.000Z").getTime();
     const airportRide: Ride = {
       id: "r-airport",
@@ -215,10 +214,6 @@ describe("smart place matching and duplicate ride detection", () => {
       placesById,
     });
     expect(wrongDir).toHaveLength(0);
-
-    const clusters = computeDemandClusters([airportRide], new Date(baseMs));
-    expect(clusters).toHaveLength(1);
-    expect(clusters[0].rideCount).toBe(1);
 
     const upi = buildUpiLink({ upiId: "rohan@okaxis", payeeName: "Rohan", amount: 163, note: "UniLoop Cab" });
     expect(upi).toContain("upi://pay?");
