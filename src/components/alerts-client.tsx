@@ -37,13 +37,17 @@ export function AlertsClient({
     ...initialNotifications.filter((n) => !realtimeItems.some((r) => r.id === n.id)),
   ].map((n) => (markedAllRead ? { ...n, read_at: n.read_at ?? "read" } : n));
 
-  // Mark unread notifications as read when opening the Alerts screen.
+  // Mark unread notifications as read when opening the Alerts screen and sync nav badge.
   useEffect(() => {
+    window.dispatchEvent(new Event("uniloop-alerts-read"));
     const hasUnread = initialNotifications.some((n) => !n.read_at);
     if (hasUnread) {
-      markAllNotificationsReadAction();
+      markAllNotificationsReadAction().then(() => {
+        window.dispatchEvent(new Event("uniloop-alerts-read"));
+        router.refresh();
+      });
     }
-  }, [initialNotifications]);
+  }, [initialNotifications, router]);
 
   // Listen for new notifications in real time via authenticated Supabase Realtime.
   useEffect(() => {
@@ -111,6 +115,7 @@ export function AlertsClient({
     startTransition(async () => {
       await markAllNotificationsReadAction();
       setMarkedAllRead(true);
+      window.dispatchEvent(new Event("uniloop-alerts-read"));
       router.refresh();
     });
   }
@@ -249,9 +254,9 @@ export function AlertsClient({
           {items.map((n, idx) => (
             <motion.li
               key={n.id}
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0.92, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.18) }}
+              transition={{ duration: 0.14, delay: Math.min(idx * 0.015, 0.06) }}
               className={`card-shadow rounded-[22px] border bg-[var(--surface)] p-4 ${
                 !n.read_at ? "border-[var(--accent)]/40" : "border-[var(--border)]"
               }`}

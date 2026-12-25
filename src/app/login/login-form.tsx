@@ -18,54 +18,70 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<"otp" | "verify" | "student" | "student2" | "admin" | null>(null);
   const [pending, startTransition] = useTransition();
 
   function handleSendCode(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setInfo(null);
+    setBusyAction("otp");
     startTransition(async () => {
-      const res = await sendOtpAction(email);
-      if (!res.ok) {
-        setError(res.error ?? "Could not send code.");
-        return;
+      try {
+        const res = await sendOtpAction(email);
+        if (!res.ok) {
+          setError(res.error ?? "Could not send code.");
+          return;
+        }
+        setStep("code");
+        setInfo(`We sent a 6-digit login code to ${email.trim().toLowerCase()}.`);
+      } finally {
+        setBusyAction(null);
       }
-      setStep("code");
-      setInfo(`We sent a 6-digit login code to ${email.trim().toLowerCase()}.`);
     });
   }
 
   function handleVerifyCode(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setBusyAction("verify");
     startTransition(async () => {
-      const res = await verifyOtpAction(email, code);
-      if (!res.ok) {
-        setError(res.error ?? "Invalid code.");
-        return;
+      try {
+        const res = await verifyOtpAction(email, code);
+        if (!res.ok) {
+          setError(res.error ?? "Invalid code.");
+          return;
+        }
+        router.push(nextPath || "/");
+        router.refresh();
+      } finally {
+        setBusyAction(null);
       }
-      router.push(nextPath || "/");
-      router.refresh();
     });
   }
 
   function handleDemo(kind: "student" | "student2" | "admin") {
     setError(null);
     setInfo(null);
+    setBusyAction(kind);
     startTransition(async () => {
-      const res = await demoLoginAction(kind);
-      if (!res.ok) {
-        setError(res.error ?? "Demo login failed.");
-        return;
+      try {
+        const res = await demoLoginAction(kind);
+        if (!res.ok) {
+          setError(res.error ?? "Demo login failed.");
+          return;
+        }
+        router.push(kind === "admin" ? "/admin" : "/");
+        router.refresh();
+      } finally {
+        setBusyAction(null);
       }
-      router.push(kind === "admin" ? "/admin" : "/");
-      router.refresh();
     });
   }
 
   return (
     <div className="space-y-6">
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="wait" initial={false}>
         {step === "email" ? (
           <motion.form
             key="email-step"
@@ -103,7 +119,7 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
               whileTap={{ scale: 0.98 }}
               className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
             >
-              {pending ? "Sending code…" : "Send one-time code"}
+              {busyAction === "otp" ? "Sending code…" : "Send one-time code"}
             </motion.button>
           </motion.form>
         ) : (
@@ -140,7 +156,7 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
               whileTap={{ scale: 0.98 }}
               className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
             >
-              {pending ? "Verifying…" : "Verify & continue"}
+              {busyAction === "verify" ? "Verifying…" : "Verify & continue"}
             </motion.button>
 
             <button
@@ -187,7 +203,7 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
               onClick={() => handleDemo("student")}
               className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)] disabled:opacity-60"
             >
-              Asha (HER)
+              {busyAction === "student" ? "Signing in…" : "Asha (HER)"}
             </motion.button>
             <motion.button
               type="button"
@@ -196,7 +212,7 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
               onClick={() => handleDemo("student2")}
               className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)] disabled:opacity-60"
             >
-              Kabir (Student 2)
+              {busyAction === "student2" ? "Signing in…" : "Kabir (Student 2)"}
             </motion.button>
           </div>
           <motion.button
@@ -206,7 +222,7 @@ export function LoginForm({ allowedDomain, demoEnabled, nextPath }: LoginFormPro
             onClick={() => handleDemo("admin")}
             className="mt-2 h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--ink-muted)] transition hover:border-[var(--accent)] hover:text-[var(--ink)] disabled:opacity-60"
           >
-            Demo Admin (Moderation &amp; Job Simulator)
+            {busyAction === "admin" ? "Signing in…" : "Demo Admin (Moderation & Job Simulator)"}
           </motion.button>
         </div>
       )}

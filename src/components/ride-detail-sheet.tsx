@@ -48,6 +48,7 @@ interface RideDetailSheetProps {
   routeEstimate?: RouteEstimate;
   onClose: () => void;
   onReportMember?: (rideId: string, member: RideMember) => void;
+  onRideRemoved?: (rideId: string) => void;
 }
 
 export function RideDetailSheet({
@@ -57,6 +58,7 @@ export function RideDetailSheet({
   routeEstimate,
   onClose,
   onReportMember,
+  onRideRemoved,
 }: RideDetailSheetProps) {
   if (!ride) {
     return (
@@ -75,6 +77,7 @@ export function RideDetailSheet({
       routeEstimate={routeEstimate}
       onClose={onClose}
       onReportMember={onReportMember}
+      onRideRemoved={onRideRemoved}
     />
   );
 }
@@ -86,6 +89,7 @@ function RideDetailBody({
   routeEstimate,
   onClose,
   onReportMember,
+  onRideRemoved,
 }: Omit<RideDetailSheetProps, "ride"> & { ride: Ride | MyRide }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"overview" | "cab" | "chat">("overview");
@@ -129,7 +133,9 @@ function RideDetailBody({
   const [editingFare, setEditingFare] = useState(false);
   const [newFare, setNewFare] = useState<number>(() => ride.est_fare);
   const [fareSaved, setFareSaved] = useState(false);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const actionBusy = busyAction !== null;
 
   const isMember = Boolean(ride.i_am_member || justJoined);
   const isCreator = ride.creator_id === currentUserId;
@@ -329,39 +335,49 @@ function RideDetailBody({
 
   function handleJoin() {
     setError(null);
+    setBusyAction("join");
     startTransition(async () => {
-      const res = await joinRideAction(ride.id, joinBags);
-      if (!res.ok) {
-        setError(res.error ?? "Could not join ride.");
-        return;
+      try {
+        const res = await joinRideAction(ride.id, joinBags);
+        if (!res.ok) {
+          setError(res.error ?? "Could not join ride.");
+          return;
+        }
+        setJustJoined(true);
+        const [mRes, msgRes, privRes] = await Promise.all([
+          getRideMembersAction(ride.id),
+          getRideMessagesAction(ride.id),
+          getRidePrivateDetailsAction(ride.id),
+        ]);
+        if (mRes.ok && mRes.data) setMembers(mRes.data);
+        if (msgRes.ok && msgRes.data) setMessages(msgRes.data);
+        if (privRes.ok && privRes.data) {
+          setPrivateDetails(privRes.data);
+          setPrivateDetailsLoaded(true);
+        }
+        router.refresh();
+      } finally {
+        setBusyAction(null);
       }
-      setJustJoined(true);
-      const [mRes, msgRes, privRes] = await Promise.all([
-        getRideMembersAction(ride.id),
-        getRideMessagesAction(ride.id),
-        getRidePrivateDetailsAction(ride.id),
-      ]);
-      if (mRes.ok && mRes.data) setMembers(mRes.data);
-      if (msgRes.ok && msgRes.data) setMessages(msgRes.data);
-      if (privRes.ok && privRes.data) {
-        setPrivateDetails(privRes.data);
-        setPrivateDetailsLoaded(true);
-      }
-      router.refresh();
     });
   }
 
   function handleUpdateMyBags(nextBags: number) {
     setError(null);
+    setBusyAction("bags");
     startTransition(async () => {
-      const res = await updateMyBagsAction(ride.id, nextBags);
-      if (!res.ok) {
-        setError(res.error ?? "Could not update luggage.");
-        return;
+      try {
+        const res = await updateMyBagsAction(ride.id, nextBags);
+        if (!res.ok) {
+          setError(res.error ?? "Could not update luggage.");
+          return;
+        }
+        const mRes = await getRideMembersAction(ride.id);
+        if (mRes.ok && mRes.data) setMembers(mRes.data);
+        router.refresh();
+      } finally {
+        setBusyAction(null);
       }
-      const mRes = await getRideMembersAction(ride.id);
-      if (mRes.ok && mRes.data) setMembers(mRes.data);
-      router.refresh();
     });
   }
 
@@ -369,35 +385,40 @@ function RideDetailBody({
     e.preventDefault();
     setError(null);
     setCabSaved(false);
+    setBusyAction("cab");
     startTransition(async () => {
-      const res = await updateRideCabAndUpiAction({
-        rideId: ride.id,
-        cabPlate: cabPlateInput,
-        cabModel: cabModelInput,
-        payerUpi: payerUpiInput,
-      });
-      if (!res.ok) {
-        setError(res.error ?? "Could not save cab details.");
-        return;
+      try {
+        const res = await updateRideCabAndUpiAction({
+          rideId: ride.id,
+          cabPlate: cabPlateInput,
+          cabModel: cabModelInput,
+          payerUpi: payerUpiInput,
+        });
+        if (!res.ok) {
+          setError(res.error ?? "Could not save cab details.");
+          return;
+        }
+        const privRes = await getRidePrivateDetailsAction(ride.id);
+        if (privRes.ok && privRes.data) {
+          setPrivateDetails(privRes.data);
+          setPrivateDetailsLoaded(true);
+          setCabPlateInput(privRes.data.cab_plate ?? "");
+          setCabModelInput(privRes.data.cab_model ?? "");
+          setPayerUpiInput(privRes.data.payer_upi ?? "");
+        } else {
+          setPrivateDetails((prev) => ({
+            ...prev,
+            cab_plate: cabPlateInput.trim().toUpperCase() || null,
+            cab_model: cabModelInput.trim() || null,
+            payer_upi: payerUpiInput.trim().toLowerCase() || prev.payer_upi,
+          }));
+        }
+        setEditingCab(false);
+        setCabSaved(true);
+        router.refresh();
+      } finally {
+        setBusyAction(null);
       }
-      const privRes = await getRidePrivateDetailsAction(ride.id);
-      if (privRes.ok && privRes.data) {
-        setPrivateDetails(privRes.data);
-        setPrivateDetailsLoaded(true);
-        setCabPlateInput(privRes.data.cab_plate ?? "");
-        setCabModelInput(privRes.data.cab_model ?? "");
-        setPayerUpiInput(privRes.data.payer_upi ?? "");
-      } else {
-        setPrivateDetails((prev) => ({
-          ...prev,
-          cab_plate: cabPlateInput.trim().toUpperCase() || null,
-          cab_model: cabModelInput.trim() || null,
-          payer_upi: payerUpiInput.trim().toLowerCase() || prev.payer_upi,
-        }));
-      }
-      setEditingCab(false);
-      setCabSaved(true);
-      router.refresh();
     });
   }
 
@@ -492,28 +513,42 @@ function RideDetailBody({
 
   function handleLeave() {
     setError(null);
+    setBusyAction("leave");
     startTransition(async () => {
-      const res = await leaveRideAction(ride.id);
-      if (!res.ok) {
-        setError(res.error ?? "Could not leave ride.");
-        return;
+      try {
+        const res = await leaveRideAction(ride.id);
+        if (!res.ok) {
+          setError(res.error ?? "Could not leave ride.");
+          return;
+        }
+        if (isCreator && displayMembersCount <= 1) {
+          onRideRemoved?.(ride.id);
+        }
+        router.refresh();
+        onClose();
+      } finally {
+        setBusyAction(null);
       }
-      router.refresh();
-      onClose();
     });
   }
 
   function handleCancel() {
     if (!window.confirm("Cancel this ride for everyone?")) return;
     setError(null);
+    setBusyAction("cancel");
     startTransition(async () => {
-      const res = await cancelRideAction(ride.id);
-      if (!res.ok) {
-        setError(res.error ?? "Could not cancel ride.");
-        return;
+      try {
+        const res = await cancelRideAction(ride.id);
+        if (!res.ok) {
+          setError(res.error ?? "Could not cancel ride.");
+          return;
+        }
+        onRideRemoved?.(ride.id);
+        router.refresh();
+        onClose();
+      } finally {
+        setBusyAction(null);
       }
-      router.refresh();
-      onClose();
     });
   }
 
@@ -526,14 +561,20 @@ function RideDetailBody({
       return;
     }
     setError(null);
+    setBusyAction("complete");
     startTransition(async () => {
-      const res = await completeRideAction(ride.id);
-      if (!res.ok) {
-        setError(res.error ?? "Could not complete ride.");
-        return;
+      try {
+        const res = await completeRideAction(ride.id);
+        if (!res.ok) {
+          setError(res.error ?? "Could not complete ride.");
+          return;
+        }
+        onRideRemoved?.(ride.id);
+        router.refresh();
+        onClose();
+      } finally {
+        setBusyAction(null);
       }
-      router.refresh();
-      onClose();
     });
   }
 
@@ -568,16 +609,21 @@ function RideDetailBody({
   function handleUpdateTime(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setBusyAction("time");
     startTransition(async () => {
-      const res = await updateRideTimeAction(ride.id, newDate, newTime);
-      if (!res.ok) {
-        setError(res.error ?? "Could not update time.");
-        return;
+      try {
+        const res = await updateRideTimeAction(ride.id, newDate, newTime);
+        if (!res.ok) {
+          setError(res.error ?? "Could not update time.");
+          return;
+        }
+        setEditingTime(false);
+        const mRes = await getRideMembersAction(ride.id);
+        if (mRes.ok && mRes.data) setMembers(mRes.data);
+        router.refresh();
+      } finally {
+        setBusyAction(null);
       }
-      setEditingTime(false);
-      const mRes = await getRideMembersAction(ride.id);
-      if (mRes.ok && mRes.data) setMembers(mRes.data);
-      router.refresh();
     });
   }
 
@@ -585,15 +631,20 @@ function RideDetailBody({
     e.preventDefault();
     setError(null);
     setFareSaved(false);
+    setBusyAction("fare");
     startTransition(async () => {
-      const res = await updateRideFareAction(ride.id, Number(newFare));
-      if (!res.ok) {
-        setError(res.error ?? "Could not update fare.");
-        return;
+      try {
+        const res = await updateRideFareAction(ride.id, Number(newFare));
+        if (!res.ok) {
+          setError(res.error ?? "Could not update fare.");
+          return;
+        }
+        setEditingFare(false);
+        setFareSaved(true);
+        router.refresh();
+      } finally {
+        setBusyAction(null);
       }
-      setEditingFare(false);
-      setFareSaved(true);
-      router.refresh();
     });
   }
 
@@ -659,16 +710,21 @@ function RideDetailBody({
 
   function handleToggleWaitlist() {
     setError(null);
+    setBusyAction("waitlist");
     startTransition(async () => {
-      const res = waitlisted
-        ? await leaveWaitlistAction(ride.id)
-        : await joinWaitlistAction(ride.id);
-      if (!res.ok) {
-        setError(res.error ?? "Could not update waitlist.");
-        return;
+      try {
+        const res = waitlisted
+          ? await leaveWaitlistAction(ride.id)
+          : await joinWaitlistAction(ride.id);
+        if (!res.ok) {
+          setError(res.error ?? "Could not update waitlist.");
+          return;
+        }
+        setWaitlisted((w) => !w);
+        router.refresh();
+      } finally {
+        setBusyAction(null);
       }
-      setWaitlisted((w) => !w);
-      router.refresh();
     });
   }
 
@@ -695,7 +751,10 @@ function RideDetailBody({
               type="button"
               role="tab"
               aria-selected={activeTab === "overview"}
-              onClick={() => setActiveTab("overview")}
+              onClick={() => {
+                setActiveTab("overview");
+                syncMemberData();
+              }}
               className={`h-10 rounded-xl text-xs font-semibold transition ${
                 activeTab === "overview" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
               }`}
@@ -706,7 +765,10 @@ function RideDetailBody({
               type="button"
               role="tab"
               aria-selected={activeTab === "cab"}
-              onClick={() => setActiveTab("cab")}
+              onClick={() => {
+                setActiveTab("cab");
+                syncMemberData();
+              }}
               className={`flex h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition ${
                 activeTab === "cab" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
               }`}
@@ -835,10 +897,10 @@ function RideDetailBody({
                   <div className="flex gap-2">
                     <button
                       type="submit"
-                      disabled={pending}
+                      disabled={actionBusy}
                       className="h-11 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
                     >
-                      {pending ? "Saving…" : "Save to ride & history"}
+                      {busyAction === "cab" ? "Saving…" : "Save to ride & history"}
                     </button>
                     <button
                       type="button"
@@ -1521,11 +1583,9 @@ function RideDetailBody({
                           </p>
                         </div>
 
-                        {m.user_id === currentUserId && (
-                          <span className="shrink-0 text-xs font-semibold text-[var(--ink-muted)]">
-                            +91 {m.phone}
-                          </span>
-                        )}
+                        <span className="shrink-0 text-xs font-semibold text-[var(--ink-muted)]">
+                          +91 {m.phone}
+                        </span>
                       </div>
 
                       {m.user_id !== currentUserId && (
@@ -1615,10 +1675,10 @@ function RideDetailBody({
                 <div className="flex gap-2">
                   <button
                     type="submit"
-                    disabled={pending}
+                    disabled={actionBusy}
                     className="h-11 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
                   >
-                    {pending ? "Updating…" : "Save new time"}
+                    {busyAction === "time" ? "Updating…" : "Save new time"}
                   </button>
                   <button
                     type="button"
@@ -1659,10 +1719,10 @@ function RideDetailBody({
                 <div className="flex gap-2">
                   <button
                     type="submit"
-                    disabled={pending}
+                    disabled={actionBusy}
                     className="h-11 flex-1 rounded-xl bg-[var(--ink)] text-xs font-semibold text-white"
                   >
-                    {pending ? "Saving…" : `Save (~${rupees(shareFor(newFare || 0, displayMembersCount))}/head)`}
+                    {busyAction === "fare" ? "Saving…" : `Save (~${rupees(shareFor(newFare || 0, displayMembersCount))}/head)`}
                   </button>
                   <button
                     type="button"
@@ -1683,7 +1743,7 @@ function RideDetailBody({
                     <div className="space-y-2">
                       <motion.button
                         type="button"
-                        disabled={pending}
+                        disabled={actionBusy}
                         whileTap={{ scale: 0.98 }}
                         onClick={handleToggleWaitlist}
                         className={`flex h-12 w-full items-center justify-center rounded-2xl text-sm font-semibold transition disabled:opacity-50 ${
@@ -1692,7 +1752,7 @@ function RideDetailBody({
                             : "bg-[var(--ink)] text-white hover:opacity-90"
                         }`}
                       >
-                        {pending
+                        {busyAction === "waitlist"
                           ? "Updating waitlist…"
                           : waitlisted
                             ? "On waitlist ✓ — Tap to leave"
@@ -1726,12 +1786,12 @@ function RideDetailBody({
                       </div>
                       <motion.button
                         type="button"
-                        disabled={pending}
+                        disabled={actionBusy}
                         whileTap={{ scale: 0.98 }}
                         onClick={handleJoin}
                         className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
                       >
-                        {pending ? "Joining…" : `Join ride (~${rupees(ride.share_if_join)}/head)`}
+                        {busyAction === "join" ? "Joining…" : `Join ride (~${rupees(ride.share_if_join)}/head)`}
                       </motion.button>
                     </div>
                   )
@@ -1741,17 +1801,17 @@ function RideDetailBody({
                       <>
                         <motion.button
                           type="button"
-                          disabled={pending}
+                          disabled={actionBusy}
                           whileTap={{ scale: 0.98 }}
                           onClick={handleComplete}
                           className="flex h-11 w-full items-center justify-center rounded-2xl bg-[var(--success)] text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
                         >
-                          {pending ? "Completing…" : "Mark ride completed ✓"}
+                          {busyAction === "complete" ? "Completing…" : "Mark ride completed ✓"}
                         </motion.button>
                         <div className="grid grid-cols-2 gap-2">
                           <button
                             type="button"
-                            disabled={pending}
+                            disabled={actionBusy}
                             onClick={() => setEditingTime(true)}
                             className="h-11 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
                           >
@@ -1759,7 +1819,7 @@ function RideDetailBody({
                           </button>
                           <button
                             type="button"
-                            disabled={pending}
+                            disabled={actionBusy}
                             onClick={() => {
                               setNewFare(ride.est_fare);
                               setEditingFare(true);
@@ -1775,12 +1835,12 @@ function RideDetailBody({
                     <div className="flex gap-2">
                       <motion.button
                         type="button"
-                        disabled={pending}
+                        disabled={actionBusy}
                         whileTap={{ scale: 0.98 }}
                         onClick={handleLeave}
                         className="h-11 flex-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--danger)] hover:text-[var(--danger)]"
                       >
-                        {pending
+                        {busyAction === "leave"
                           ? "Leaving…"
                           : isCreator && displayMembersCount > 1
                             ? "Leave (hand over)"
@@ -1792,11 +1852,11 @@ function RideDetailBody({
                       {isCreator && displayMembersCount > 1 && (
                         <button
                           type="button"
-                          disabled={pending}
+                          disabled={actionBusy}
                           onClick={handleCancel}
                           className="h-11 rounded-2xl bg-[var(--danger-soft)] px-4 text-xs font-semibold text-[var(--danger)]"
                         >
-                          Cancel all
+                          {busyAction === "cancel" ? "Cancelling…" : "Cancel all"}
                         </button>
                       )}
                     </div>

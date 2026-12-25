@@ -18,9 +18,9 @@ interface RideChatProps {
 }
 
 const QUICK_PROMPTS = [
-  "How much luggage is everyone carrying?",
-  "Should we book a sedan or an SUV?",
-  "Where at the gate should we meet?",
+  { label: "Luggage check?", text: "How much luggage is everyone carrying?" },
+  { label: "Sedan or SUV?", text: "Should we book a sedan or an SUV?" },
+  { label: "Pickup gate?", text: "Where at the gate should we meet?" },
 ];
 
 /**
@@ -110,18 +110,18 @@ export function RideChat({
         <div ref={bottomRef} />
       </div>
 
-      {/* Quick luggage / pickup starter chips — clean 1-line horizontal strip */}
+      {/* Quick luggage / pickup starter chips — wraps cleanly with zero horizontal clipping */}
       {!disabled && (
-        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {QUICK_PROMPTS.map((q) => (
             <button
-              key={q}
+              key={q.label}
               type="button"
               disabled={sending}
-              onClick={() => onDraftChange(q)}
-              className="h-9 shrink-0 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 text-xs font-medium text-[var(--ink-muted)] transition hover:border-[var(--accent)] hover:text-[var(--ink)]"
+              onClick={() => onDraftChange(q.text)}
+              className="h-8 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium text-[var(--ink-muted)] transition hover:border-[var(--accent)] hover:text-[var(--ink)]"
             >
-              {q}
+              {q.label}
             </button>
           ))}
         </div>

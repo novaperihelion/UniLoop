@@ -192,6 +192,18 @@ export function LocationAutocompleteInput({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter") {
+      // Never prematurely submit the parent Post a Ride form when picking a location
+      e.preventDefault();
+      if (focused && activeIndex >= 0 && allOptions[activeIndex]) {
+        chooseOption(allOptions[activeIndex]);
+      } else if (focused && allOptions.length > 0) {
+        chooseOption(allOptions[0]);
+      } else {
+        setFocused(false);
+      }
+      return;
+    }
     if (!focused || allOptions.length === 0) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -199,9 +211,6 @@ export function LocationAutocompleteInput({
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActiveIndex((idx) => (idx <= 0 ? allOptions.length - 1 : idx - 1));
-    } else if (e.key === "Enter" && activeIndex >= 0 && allOptions[activeIndex]) {
-      e.preventDefault();
-      chooseOption(allOptions[activeIndex]);
     } else if (e.key === "Escape") {
       setFocused(false);
     }

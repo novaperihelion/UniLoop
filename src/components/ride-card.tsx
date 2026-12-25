@@ -45,9 +45,9 @@ export function RideCard({
     <motion.button
       type="button"
       onClick={() => onSelect(ride)}
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0.92, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22, delay: Math.min(index * 0.035, 0.2), ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.14, delay: Math.min(index * 0.015, 0.06), ease: [0.22, 1, 0.36, 1] }}
       whileTap={{ scale: 0.985 }}
       className={`card-shadow group block w-full break-inside-avoid rounded-[22px] border bg-[var(--surface)] text-left transition ${
         isList ? "p-4" : "mb-3 p-3.5 sm:mb-4 sm:rounded-[24px] sm:p-4"
@@ -178,17 +178,24 @@ export function RideCard({
         </p>
       )}
 
-      {/* Footer: estimated share + visual seats */}
-      <div className="mt-3 flex items-end justify-between gap-2 border-t border-[var(--border)]/70 pt-2.5">
+      {/* Footer: estimated share + visual seats (roomy on narrow 2-col phones) */}
+      <div className="mt-3 flex items-baseline justify-between gap-1.5 border-t border-[var(--border)]/70 pt-2.5">
         <div className="min-w-0">
-          <p className="text-[15px] font-bold tracking-tight text-[var(--ink)] sm:text-base">
+          <p
+            className={`whitespace-nowrap font-bold tracking-tight text-[var(--ink)] ${
+              isList ? "text-[15px] sm:text-base" : "text-sm sm:text-base"
+            }`}
+          >
             ~{rupees(shareDisplay)}
-            <span className="text-[11px] font-medium text-[var(--ink-muted)]">/head</span>
+            <span className="text-[10px] font-medium text-[var(--ink-muted)] sm:text-[11px]">/head</span>
           </p>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          <div className="flex items-center gap-1" aria-hidden="true">
+          <div
+            className={`${isList ? "flex" : "hidden sm:flex"} items-center gap-1`}
+            aria-hidden="true"
+          >
             {Array.from({ length: ride.seats_total }).map((_, idx) => (
               <span
                 key={idx}
@@ -198,7 +205,7 @@ export function RideCard({
               />
             ))}
           </div>
-          <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
+          <span className="whitespace-nowrap text-[11px] font-semibold text-[var(--ink-muted)]">
             {ride.member_count}/{ride.seats_total}
           </span>
         </div>

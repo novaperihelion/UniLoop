@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ensureRealtimeAuth } from "@/lib/supabase/client";
 import type { MyProfile } from "@/lib/types";
 
@@ -21,13 +21,27 @@ const NAV_ITEMS = [
 
 export function AppShell({ profile, initialUnread, children }: AppShellProps) {
   const pathname = usePathname();
-  const [extraUnread, setExtraUnread] = useState(0);
+  // Tie Realtime delta to the latest server-rendered initialUnread so router.refresh()
+  // never double-counts notifications and visiting /alerts cleanly resets the badge to 0.
+  const [realtimeDelta, setRealtimeDelta] = useState({ base: initialUnread, extra: 0 });
+  const baseRef = useRef(initialUnread);
+  const pathnameRef = useRef(pathname);
+
+  useEffect(() => {
+    baseRef.current = initialUnread;
+    pathnameRef.current = pathname;
+  }, [initialUnread, pathname]);
 
   // Live unread badge + optional browser alerts via authenticated Supabase Realtime.
   useEffect(() => {
     let active = true;
     let clientRef: Awaited<ReturnType<typeof ensureRealtimeAuth>> | null = null;
     let channelRef: ReturnType<Awaited<ReturnType<typeof ensureRealtimeAuth>>["channel"]> | null = null;
+
+    const handleAlertsRead = () => {
+      setRealtimeDelta({ base: baseRef.current, extra: 0 });
+    };
+    window.addEventListener("uniloop-alerts-read", handleAlertsRead);
 
     ensureRealtimeAuth().then((supabase) => {
       if (!active) return;
@@ -44,7 +58,13 @@ export function AppShell({ profile, initialUnread, children }: AppShellProps) {
           },
           (payload) => {
             if (!active) return;
-            setExtraUnread((n) => n + 1);
+            if (pathnameRef.current !== "/alerts") {
+              setRealtimeDelta((prev) =>
+                prev.base === baseRef.current
+                  ? { base: prev.base, extra: prev.extra + 1 }
+                  : { base: baseRef.current, extra: 1 },
+              );
+            }
             try {
               if (
                 typeof window !== "undefined" &&
@@ -70,11 +90,13 @@ export function AppShell({ profile, initialUnread, children }: AppShellProps) {
 
     return () => {
       active = false;
+      window.removeEventListener("uniloop-alerts-read", handleAlertsRead);
       if (clientRef && channelRef) clientRef.removeChannel(channelRef);
     };
   }, [profile.id]);
 
-  const unread = pathname === "/alerts" ? 0 : initialUnread + extraUnread;
+  const liveExtra = realtimeDelta.base === initialUnread ? realtimeDelta.extra : 0;
+  const unread = pathname === "/alerts" ? 0 : initialUnread + liveExtra;
 
   return (
     <div className="min-h-dvh pb-24 md:pb-10">

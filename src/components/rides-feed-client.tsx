@@ -39,6 +39,7 @@ export function RidesFeedClient({
   const [watchMsg, setWatchMsg] = useState<string | null>(null);
   const [watchErr, setWatchErr] = useState<string | null>(null);
   const [returnSuggestion, setReturnSuggestion] = useState<{
+    rideId: string;
     fromPlace: string;
     toPlace: string;
     date: string;
@@ -790,7 +791,7 @@ export function RidesFeedClient({
         onCreated={({ id, fromPlace, toPlace }) => {
           setSelectedRideId(id);
           const retDate = istDate(new Date(Date.now() + 3 * 86_400_000));
-          setReturnSuggestion({ fromPlace: toPlace, toPlace: fromPlace, date: retDate });
+          setReturnSuggestion({ rideId: id, fromPlace: toPlace, toPlace: fromPlace, date: retDate });
         }}
         onSelectExistingRide={(id) => {
           setCreateOpen(false);
@@ -807,6 +808,9 @@ export function RidesFeedClient({
         }
         onClose={() => setSelectedRideId(null)}
         onReportMember={handleReportMember}
+        onRideRemoved={(id) => {
+          setReturnSuggestion((prev) => (prev?.rideId === id ? null : prev));
+        }}
       />
 
       <ReportMemberSheet target={reportTarget} onClose={() => setReportTarget(null)} />

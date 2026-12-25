@@ -364,7 +364,10 @@ export function CreateRideSheet({
 
         {/* Live Google Maps Distance & Smart Fare strip */}
         {loadingRoute ? (
-          <div className="h-12 animate-pulse rounded-2xl bg-[var(--surface-muted)]" />
+          <div className="flex h-12 items-center gap-2 rounded-2xl border border-[var(--border)]/70 bg-[var(--surface-muted)]/70 px-3.5 text-xs font-medium text-[var(--ink-muted)]">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--accent)]" />
+            <span>Checking Visakhapatnam route &amp; smart fare…</span>
+          </div>
         ) : routeEstimate ? (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5">
             <div className="min-w-0">
