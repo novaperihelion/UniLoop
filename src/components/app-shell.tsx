@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { getSupabase } from "@/lib/supabase/client";
+import { ensureRealtimeAuth } from "@/lib/supabase/client";
 import type { MyProfile } from "@/lib/types";
 
 interface AppShellProps {
@@ -23,45 +23,54 @@ export function AppShell({ profile, initialUnread, children }: AppShellProps) {
   const pathname = usePathname();
   const [extraUnread, setExtraUnread] = useState(0);
 
-  // Live unread badge + optional browser alerts via Supabase Realtime on notifications.
+  // Live unread badge + optional browser alerts via authenticated Supabase Realtime.
   useEffect(() => {
-    const supabase = getSupabase();
-    const channel = supabase
-      .channel(`notif-badge-${profile.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "notifications",
-          filter: `user_id=eq.${profile.id}`,
-        },
-        (payload) => {
-          setExtraUnread((n) => n + 1);
-          try {
-            if (
-              typeof window !== "undefined" &&
-              "Notification" in window &&
-              Notification.permission === "granted" &&
-              localStorage.getItem("uniloop-browser-alerts") !== "off"
-            ) {
-              const row = payload.new as { title?: string; body?: string };
-              if (row?.title) {
-                new Notification(row.title, {
-                  body: row.body ?? "",
-                  icon: "/icon",
-                });
+    let active = true;
+    let clientRef: Awaited<ReturnType<typeof ensureRealtimeAuth>> | null = null;
+    let channelRef: ReturnType<Awaited<ReturnType<typeof ensureRealtimeAuth>>["channel"]> | null = null;
+
+    ensureRealtimeAuth().then((supabase) => {
+      if (!active) return;
+      clientRef = supabase;
+      channelRef = supabase
+        .channel(`notif-badge-${profile.id}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "notifications",
+            filter: `user_id=eq.${profile.id}`,
+          },
+          (payload) => {
+            if (!active) return;
+            setExtraUnread((n) => n + 1);
+            try {
+              if (
+                typeof window !== "undefined" &&
+                "Notification" in window &&
+                Notification.permission === "granted" &&
+                localStorage.getItem("uniloop-browser-alerts") !== "off"
+              ) {
+                const row = payload.new as { title?: string; body?: string };
+                if (row?.title) {
+                  new Notification(row.title, {
+                    body: row.body ?? "",
+                    icon: "/icon",
+                  });
+                }
               }
+            } catch {
+              // Browser notifications not supported in this context; ignore safely.
             }
-          } catch {
-            // Browser notifications not supported in this context; ignore safely.
-          }
-        },
-      )
-      .subscribe();
+          },
+        )
+        .subscribe();
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      active = false;
+      if (clientRef && channelRef) clientRef.removeChannel(channelRef);
     };
   }, [profile.id]);
 

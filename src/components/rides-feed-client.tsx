@@ -11,7 +11,7 @@ import { RideDetailSheet } from "@/components/ride-detail-sheet";
 import { findEnRouteMatches } from "@/lib/corridor";
 import { matchesPlace } from "@/lib/places-match";
 import { routeKey, type RouteEstimate } from "@/lib/routes";
-import { getSupabase } from "@/lib/supabase/client";
+import { ensureRealtimeAuth } from "@/lib/supabase/client";
 import { formatWhen, istDate, istInputToISO, suggestedDeparture } from "@/lib/time";
 import type { Place, Ride, RideMember, RideWatch } from "@/lib/types";
 
@@ -54,25 +54,41 @@ export function RidesFeedClient({
     [places],
   );
 
-  // Live sync: reflect newly created rides, seat changes, and fare updates automatically.
+  // Live sync: authenticate Realtime socket & reflect newly created rides, joins, and fare updates.
   useEffect(() => {
-    const supabase = getSupabase();
+    let active = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const channel = supabase
-      .channel("rides-feed-live")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "rides" },
-        () => {
-          if (timer) clearTimeout(timer);
-          timer = setTimeout(() => router.refresh(), 300);
-        },
-      )
-      .subscribe();
+    let clientRef: Awaited<ReturnType<typeof ensureRealtimeAuth>> | null = null;
+    let channelRef: ReturnType<Awaited<ReturnType<typeof ensureRealtimeAuth>>["channel"]> | null = null;
+
+    const triggerRefresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => router.refresh(), 250);
+    };
+
+    ensureRealtimeAuth().then((supabase) => {
+      if (!active) return;
+      clientRef = supabase;
+      channelRef = supabase
+        .channel("rides-feed-live")
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "rides" },
+          triggerRefresh,
+        )
+        .subscribe();
+    });
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") triggerRefresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
 
     return () => {
+      active = false;
       if (timer) clearTimeout(timer);
-      supabase.removeChannel(channel);
+      document.removeEventListener("visibilitychange", onVisible);
+      if (clientRef && channelRef) clientRef.removeChannel(channelRef);
     };
   }, [router]);
 

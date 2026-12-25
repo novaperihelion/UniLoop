@@ -7,7 +7,7 @@ import { ReportMemberSheet } from "@/components/report-member-sheet";
 import { RideCard } from "@/components/ride-card";
 import { RideDetailSheet } from "@/components/ride-detail-sheet";
 import { routeKey, type RouteEstimate } from "@/lib/routes";
-import { getSupabase } from "@/lib/supabase/client";
+import { ensureRealtimeAuth } from "@/lib/supabase/client";
 import type { MyRide, Place, RideMember } from "@/lib/types";
 
 interface MyRidesClientProps {
@@ -32,23 +32,39 @@ export function MyRidesClient({
   const [reportTarget, setReportTarget] = useState<{ rideId: string; member: RideMember } | null>(null);
 
   useEffect(() => {
-    const supabase = getSupabase();
+    let active = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const channel = supabase
-      .channel("my-rides-live")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "rides" },
-        () => {
-          if (timer) clearTimeout(timer);
-          timer = setTimeout(() => router.refresh(), 300);
-        },
-      )
-      .subscribe();
+    let clientRef: Awaited<ReturnType<typeof ensureRealtimeAuth>> | null = null;
+    let channelRef: ReturnType<Awaited<ReturnType<typeof ensureRealtimeAuth>>["channel"]> | null = null;
+
+    const triggerRefresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => router.refresh(), 250);
+    };
+
+    ensureRealtimeAuth().then((supabase) => {
+      if (!active) return;
+      clientRef = supabase;
+      channelRef = supabase
+        .channel("my-rides-live")
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "rides" },
+          triggerRefresh,
+        )
+        .subscribe();
+    });
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") triggerRefresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
 
     return () => {
+      active = false;
       if (timer) clearTimeout(timer);
-      supabase.removeChannel(channel);
+      document.removeEventListener("visibilitychange", onVisible);
+      if (clientRef && channelRef) clientRef.removeChannel(channelRef);
     };
   }, [router]);
 

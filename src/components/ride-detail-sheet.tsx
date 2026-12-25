@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -30,6 +30,7 @@ import { buildUpiLink } from "@/lib/corridor";
 import { rupees, shareFor } from "@/lib/fare";
 import { BAG_OPTIONS, cabFitFor, formatTripCode } from "@/lib/luggage";
 import { formatDurationMin, type RouteEstimate } from "@/lib/routes";
+import { ensureRealtimeAuth } from "@/lib/supabase/client";
 import { formatDay, formatTime, formatWhen, istDate, istTime, minutesUntil, relativeFromNow } from "@/lib/time";
 import {
   buildRideIcs,
@@ -90,7 +91,9 @@ function RideDetailBody({
   const [showLivePrices, setShowLivePrices] = useState(false);
   const [members, setMembers] = useState<RideMember[] | null>(null);
   const [messages, setMessages] = useState<RideMessage[] | null>(null);
-  const [messageCount, setMessageCount] = useState<number>(0);
+  const [chatDraft, setChatDraft] = useState("");
+  const membersRef = useRef<RideMember[]>([]);
+  const editingCabRef = useRef(false);
   const [privateDetails, setPrivateDetails] = useState<RidePrivateDetails>(() => ({
     cab_plate: "cab_plate" in ride ? ride.cab_plate : null,
     cab_model: "cab_model" in ride ? ride.cab_model : null,
@@ -126,6 +129,15 @@ function RideDetailBody({
   const isActive = ride.status === "OPEN" || ride.status === "FULL";
   const minsLeft = minutesUntil(ride.depart_at);
   const loadingMembers = isMember && members === null;
+  const messageCount = messages?.length ?? 0;
+
+  useEffect(() => {
+    membersRef.current = members ?? [];
+  }, [members]);
+
+  useEffect(() => {
+    editingCabRef.current = editingCab;
+  }, [editingCab]);
 
   const myMemberRow = members?.find((m) => m.user_id === currentUserId);
   const needsTimeAccept =
@@ -135,8 +147,45 @@ function RideDetailBody({
     ("needs_confirm" in ride && ride.needs_confirm) ||
     Boolean(isActive && minsLeft > 0 && minsLeft <= 180 && myMemberRow && !myMemberRow.confirmed);
 
+  const mergeMessages = useCallback((incoming: RideMessage[]) => {
+    setMessages((prev) => {
+      const byId = new Map<string, RideMessage>();
+      for (const m of prev ?? []) byId.set(String(m.id), m);
+      for (const m of incoming) byId.set(String(m.id), m);
+      return Array.from(byId.values()).sort(
+        (a, b) =>
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime() ||
+          Number(a.id) - Number(b.id),
+      );
+    });
+  }, []);
+
+  const appendMessage = useCallback(
+    (msg: RideMessage) => mergeMessages([msg]),
+    [mergeMessages],
+  );
+
+  const syncMemberData = useCallback(async () => {
+    const [mRes, msgRes, privRes] = await Promise.all([
+      getRideMembersAction(ride.id),
+      getRideMessagesAction(ride.id),
+      getRidePrivateDetailsAction(ride.id),
+    ]);
+    if (mRes.ok && mRes.data) setMembers(mRes.data);
+    if (msgRes.ok && msgRes.data) mergeMessages(msgRes.data);
+    if (privRes.ok && privRes.data) {
+      setPrivateDetails(privRes.data);
+      if (!editingCabRef.current) {
+        setCabPlateInput(privRes.data.cab_plate ?? "");
+        setCabModelInput(privRes.data.cab_model ?? "");
+        setPayerUpiInput(privRes.data.payer_upi ?? "");
+      }
+    }
+  }, [ride.id, mergeMessages]);
+
+  // Initial load + automatic re-fetch whenever member count, bags, status, or timing updates
   useEffect(() => {
-    if (!ride.i_am_member) return;
+    if (!isMember) return;
     let active = true;
     Promise.all([
       getRideMembersAction(ride.id),
@@ -144,21 +193,113 @@ function RideDetailBody({
       getRidePrivateDetailsAction(ride.id),
     ]).then(([mRes, msgRes, privRes]) => {
       if (!active) return;
-      setMembers(mRes.ok && mRes.data ? mRes.data : []);
-      const list = msgRes.ok && msgRes.data ? msgRes.data : [];
-      setMessages(list);
-      setMessageCount(list.length);
+      if (mRes.ok && mRes.data) setMembers(mRes.data);
+      if (msgRes.ok && msgRes.data) mergeMessages(msgRes.data);
       if (privRes.ok && privRes.data) {
         setPrivateDetails(privRes.data);
-        setCabPlateInput(privRes.data.cab_plate ?? "");
-        setCabModelInput(privRes.data.cab_model ?? "");
-        setPayerUpiInput(privRes.data.payer_upi ?? "");
+        if (!editingCabRef.current) {
+          setCabPlateInput(privRes.data.cab_plate ?? "");
+          setCabModelInput(privRes.data.cab_model ?? "");
+          setPayerUpiInput(privRes.data.payer_upi ?? "");
+        }
       }
     });
     return () => {
       active = false;
     };
-  }, [ride.id, ride.i_am_member]);
+  }, [isMember, ride.id, ride.member_count, ride.status, ride.time_version, ride.total_bags, mergeMessages]);
+
+  // Live authenticated Realtime subscription for messages & ride updates + mobile fallback sync
+  useEffect(() => {
+    if (!isMember) return;
+    let active = true;
+    let channelRef: ReturnType<Awaited<ReturnType<typeof ensureRealtimeAuth>>["channel"]> | null = null;
+    let clientRef: Awaited<ReturnType<typeof ensureRealtimeAuth>> | null = null;
+
+    ensureRealtimeAuth().then((supabase) => {
+      if (!active) return;
+      clientRef = supabase;
+      channelRef = supabase
+        .channel(`ride-live-${ride.id}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "ride_messages",
+            filter: `ride_id=eq.${ride.id}`,
+          },
+          (payload) => {
+            if (!active) return;
+            const raw = payload.new as {
+              id: number | string;
+              ride_id: string;
+              user_id: string;
+              body: string;
+              created_at: string;
+            };
+            const sender = membersRef.current.find((m) => m.user_id === raw.user_id);
+            if (sender) {
+              appendMessage({
+                id: Number(raw.id),
+                ride_id: raw.ride_id,
+                user_id: raw.user_id,
+                sender_name: sender.full_name,
+                body: raw.body,
+                created_at: raw.created_at,
+              });
+            } else {
+              // Newly joined co-rider sent a message: refresh both messages & members
+              syncMemberData();
+            }
+          },
+        )
+        .on(
+          "postgres_changes",
+          {
+            event: "UPDATE",
+            schema: "public",
+            table: "rides",
+            filter: `id=eq.${ride.id}`,
+          },
+          () => {
+            if (!active) return;
+            syncMemberData();
+            router.refresh();
+          },
+        )
+        .subscribe();
+    });
+
+    // Lightweight visible-only sync so flaky mobile networks never miss a join or chat message
+    const pollMs = activeTab === "chat" ? 3000 : 6000;
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      if (activeTab === "chat") {
+        getRideMessagesAction(ride.id).then((res) => {
+          if (active && res.ok && res.data) mergeMessages(res.data);
+        });
+      } else {
+        syncMemberData();
+      }
+    }, pollMs);
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        syncMemberData();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      if (clientRef && channelRef) {
+        clientRef.removeChannel(channelRef);
+      }
+    };
+  }, [isMember, ride.id, activeTab, appendMessage, mergeMessages, syncMemberData, router]);
 
   const fromName = placesById[ride.from_place]?.name ?? ride.from_place;
   const toName = placesById[ride.to_place]?.name ?? ride.to_place;
@@ -192,10 +333,7 @@ function RideDetailBody({
         getRidePrivateDetailsAction(ride.id),
       ]);
       if (mRes.ok && mRes.data) setMembers(mRes.data);
-      if (msgRes.ok && msgRes.data) {
-        setMessages(msgRes.data);
-        setMessageCount(msgRes.data.length);
-      }
+      if (msgRes.ok && msgRes.data) setMessages(msgRes.data);
       if (privRes.ok && privRes.data) setPrivateDetails(privRes.data);
       router.refresh();
     });
@@ -524,7 +662,12 @@ function RideDetailBody({
               type="button"
               role="tab"
               aria-selected={activeTab === "chat"}
-              onClick={() => setActiveTab("chat")}
+              onClick={() => {
+                setActiveTab("chat");
+                getRideMessagesAction(ride.id).then((res) => {
+                  if (res.ok && res.data) mergeMessages(res.data);
+                });
+              }}
               className={`flex h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition ${
                 activeTab === "chat" ? "bg-[var(--ink)] text-white" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
               }`}
@@ -564,9 +707,11 @@ function RideDetailBody({
               rideId={ride.id}
               currentUserId={currentUserId}
               members={members}
-              initialMessages={messages}
+              messages={messages}
+              draft={chatDraft}
+              onDraftChange={setChatDraft}
+              onMessageAppended={appendMessage}
               disabled={ride.status === "CANCELLED"}
-              onMessageCountChange={setMessageCount}
             />
           )
         ) : isMember && activeTab === "cab" ? (

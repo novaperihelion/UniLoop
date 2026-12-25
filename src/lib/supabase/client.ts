@@ -12,3 +12,22 @@ export function getSupabase() {
   if (!client) client = createBrowserClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   return client;
 }
+
+/**
+ * Ensures the browser Realtime WebSocket is authenticated with the current
+ * user's cookie-backed JWT before subscribing to RLS-protected tables
+ * (ride_messages, rides, notifications). Needed when sign-in happened via
+ * a Next.js Server Action rather than client-side signInWithPassword.
+ */
+export async function ensureRealtimeAuth(): Promise<SupabaseClient> {
+  const supabase = getSupabase();
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data.session?.access_token) {
+      await supabase.realtime.setAuth(data.session.access_token);
+    }
+  } catch {
+    // Proceed gracefully; callers also have server-action fallback refresh.
+  }
+  return supabase;
+}

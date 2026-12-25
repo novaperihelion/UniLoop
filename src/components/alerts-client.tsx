@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { markAllNotificationsReadAction } from "@/app/alerts/actions";
 import { acceptTimeChangeAction, confirmSeatAction } from "@/app/rides/actions";
-import { getSupabase } from "@/lib/supabase/client";
+import { ensureRealtimeAuth } from "@/lib/supabase/client";
 import { formatWhen, relativeFromNow } from "@/lib/time";
 import type { AppNotification, MyRide } from "@/lib/types";
 
@@ -45,28 +45,37 @@ export function AlertsClient({
     }
   }, [initialNotifications]);
 
-  // Listen for new notifications in real time.
+  // Listen for new notifications in real time via authenticated Supabase Realtime.
   useEffect(() => {
-    const supabase = getSupabase();
-    const channel = supabase
-      .channel(`alerts-feed-${userId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "notifications",
-          filter: `user_id=eq.${userId}`,
-        },
-        (payload) => {
-          const row = payload.new as AppNotification;
-          setRealtimeItems((prev) => [row, ...prev.filter((p) => p.id !== row.id)]);
-        },
-      )
-      .subscribe();
+    let active = true;
+    let clientRef: Awaited<ReturnType<typeof ensureRealtimeAuth>> | null = null;
+    let channelRef: ReturnType<Awaited<ReturnType<typeof ensureRealtimeAuth>>["channel"]> | null = null;
+
+    ensureRealtimeAuth().then((supabase) => {
+      if (!active) return;
+      clientRef = supabase;
+      channelRef = supabase
+        .channel(`alerts-feed-${userId}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "notifications",
+            filter: `user_id=eq.${userId}`,
+          },
+          (payload) => {
+            if (!active) return;
+            const row = payload.new as AppNotification;
+            setRealtimeItems((prev) => [row, ...prev.filter((p) => String(p.id) !== String(row.id))]);
+          },
+        )
+        .subscribe();
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      active = false;
+      if (clientRef && channelRef) clientRef.removeChannel(channelRef);
     };
   }, [userId]);
 

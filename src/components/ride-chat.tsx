@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { motion } from "motion/react";
-import { getRideMessagesAction, sendRideMessageAction } from "@/app/rides/actions";
-import { getSupabase } from "@/lib/supabase/client";
+import { sendRideMessageAction } from "@/app/rides/actions";
 import { formatTime } from "@/lib/time";
 import type { RideMember, RideMessage } from "@/lib/types";
 
@@ -11,9 +10,11 @@ interface RideChatProps {
   rideId: string;
   currentUserId: string;
   members: RideMember[];
-  initialMessages: RideMessage[];
+  messages: RideMessage[];
+  draft: string;
+  onDraftChange: (next: string) => void;
+  onMessageAppended: (msg: RideMessage) => void;
   disabled?: boolean;
-  onMessageCountChange?: (count: number) => void;
 }
 
 const QUICK_PROMPTS = [
@@ -22,73 +23,30 @@ const QUICK_PROMPTS = [
   "Where at the gate should we meet?",
 ];
 
+/**
+ * Private ride group chat view.
+ * Message list, live Realtime subscription, and draft state are owned by
+ * RideDetailBody so switching between Overview / Cab & Pay / Chat never
+ * drops messages, unsubscribes prematurely, or clears a half-typed reply.
+ */
 export function RideChat({
   rideId,
   currentUserId,
   members,
-  initialMessages,
+  messages,
+  draft,
+  onDraftChange,
+  onMessageAppended,
   disabled = false,
-  onMessageCountChange,
 }: RideChatProps) {
-  const [messages, setMessages] = useState<RideMessage[]>(initialMessages);
-  const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, startTransition] = useTransition();
   const bottomRef = useRef<HTMLDivElement | null>(null);
-
-  const memberNamesById = Object.fromEntries(members.map((m) => [m.user_id, m.full_name]));
 
   // Auto-scroll to newest message
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length]);
-
-  // Listen for new messages in real time via Supabase Realtime
-  useEffect(() => {
-    const supabase = getSupabase();
-    const channel = supabase
-      .channel(`ride-chat-${rideId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "ride_messages",
-          filter: `ride_id=eq.${rideId}`,
-        },
-        (payload) => {
-          const raw = payload.new as {
-            id: number;
-            ride_id: string;
-            user_id: string;
-            body: string;
-            created_at: string;
-          };
-          const senderName = memberNamesById[raw.user_id];
-          if (senderName) {
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === raw.id)) return prev;
-              const next = [...prev, { ...raw, sender_name: senderName }];
-              onMessageCountChange?.(next.length);
-              return next;
-            });
-          } else {
-            getRideMessagesAction(rideId).then((res) => {
-              if (res.ok && res.data) {
-                setMessages(res.data);
-                onMessageCountChange?.(res.data.length);
-              }
-            });
-          }
-        },
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rideId]);
 
   function sendText(text: string) {
     const clean = text.trim();
@@ -100,14 +58,8 @@ export function RideChat({
         setError(res.error ?? "Could not send message.");
         return;
       }
-      const inserted = res.data;
-      setDraft("");
-      setMessages((prev) => {
-        if (prev.some((m) => m.id === inserted.id)) return prev;
-        const next = [...prev, inserted];
-        onMessageCountChange?.(next.length);
-        return next;
-      });
+      onDraftChange("");
+      onMessageAppended(res.data);
     });
   }
 
@@ -136,7 +88,7 @@ export function RideChat({
             const mine = msg.user_id === currentUserId;
             return (
               <div
-                key={msg.id}
+                key={String(msg.id)}
                 className={`flex flex-col ${mine ? "items-end" : "items-start"}`}
               >
                 <span className="mb-0.5 px-1 text-[10px] font-semibold text-[var(--ink-muted)]">
@@ -166,7 +118,7 @@ export function RideChat({
               key={q}
               type="button"
               disabled={sending}
-              onClick={() => setDraft(q)}
+              onClick={() => onDraftChange(q)}
               className="h-9 shrink-0 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 text-xs font-medium text-[var(--ink-muted)] transition hover:border-[var(--accent)] hover:text-[var(--ink)]"
             >
               {q}
@@ -190,7 +142,7 @@ export function RideChat({
             type="text"
             maxLength={500}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => onDraftChange(e.target.value)}
             placeholder="Message co-riders…"
             aria-label="Message co-riders"
             className="h-12 flex-1 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 text-base outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] sm:text-sm"
