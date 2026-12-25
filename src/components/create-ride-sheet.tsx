@@ -221,58 +221,82 @@ export function CreateRideSheet({
       subtitle="Pick a Visakhapatnam hub or type any pickup & drop."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Step 1: Direct-typing Pickup & Drop */}
-        <div className="space-y-2.5">
-          <LocationAutocompleteInput
-            id="create-from"
-            label="Pickup (From)"
-            placeholder="e.g. GITAM Main Gate, Rushikonda…"
-            displayText={fromText}
-            places={places}
-            onChangeText={(text) => {
-              setFromText(text);
-              setFromPlace(text);
-              setFromPlaceId(undefined);
-            }}
-            onSelectPlace={({ storedValue, displayText, placeId }) => {
-              setFromPlace(storedValue);
-              setFromText(displayText);
-              setFromPlaceId(placeId);
-              updateSuggestedFare(storedValue, toPlace);
-            }}
-          />
+        {/* Step 1: Connected ● Pickup → ■ Drop route timeline */}
+        <div className="rounded-[22px] border border-[var(--border)] bg-[var(--surface)] p-3.5">
+          <div className="grid grid-cols-[18px_1fr] gap-x-3">
+            {/* Pickup node + descending dashed connector */}
+            <div className="flex flex-col items-center pt-8" aria-hidden="true">
+              <span className="h-3 w-3 shrink-0 rounded-full bg-[var(--accent)] ring-4 ring-[var(--accent-soft)]" />
+              <span className="my-1 w-0 flex-1 border-l-2 border-dashed border-[var(--border)]" />
+            </div>
 
-          <div className="flex justify-end">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.94 }}
-              onClick={handleSwap}
-              aria-label="Swap pickup and drop locations"
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink-muted)] transition hover:text-[var(--ink)]"
-            >
-              <span>⇅</span>
-              <span>Swap</span>
-            </motion.button>
+            <div className="min-w-0 pb-2">
+              <LocationAutocompleteInput
+                id="create-from"
+                label="Pickup (From)"
+                placeholder="e.g. GITAM Main Gate, Rushikonda…"
+                displayText={fromText}
+                places={places}
+                onChangeText={(text) => {
+                  setFromText(text);
+                  setFromPlace(text);
+                  setFromPlaceId(undefined);
+                }}
+                onSelectPlace={({ storedValue, displayText, placeId }) => {
+                  setFromPlace(storedValue);
+                  setFromText(displayText);
+                  setFromPlaceId(placeId);
+                  updateSuggestedFare(storedValue, toPlace);
+                }}
+              />
+            </div>
+
+            {/* Connector bridge + inline Swap control */}
+            <div className="flex justify-center" aria-hidden="true">
+              <span className="w-0 border-l-2 border-dashed border-[var(--border)]" />
+            </div>
+
+            <div className="flex items-center gap-2 py-1">
+              <div className="h-px flex-1 bg-[var(--border)]/80" />
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.94 }}
+                onClick={handleSwap}
+                aria-label="Swap pickup and drop locations"
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-semibold text-[var(--ink-muted)] transition hover:border-[var(--accent)] hover:text-[var(--ink)]"
+              >
+                <span>⇅</span>
+                <span>Swap</span>
+              </motion.button>
+            </div>
+
+            {/* Drop node */}
+            <div className="flex flex-col items-center" aria-hidden="true">
+              <span className="h-8 w-0 border-l-2 border-dashed border-[var(--border)]" />
+              <span className="h-3 w-3 shrink-0 rounded-[3px] bg-[var(--ink)] ring-4 ring-[var(--surface-muted)]" />
+            </div>
+
+            <div className="min-w-0 pt-1">
+              <LocationAutocompleteInput
+                id="create-to"
+                label="Destination (To)"
+                placeholder="e.g. Vizag Airport, Railway Station…"
+                displayText={toText}
+                places={places}
+                onChangeText={(text) => {
+                  setToText(text);
+                  setToPlace(text);
+                  setToPlaceId(undefined);
+                }}
+                onSelectPlace={({ storedValue, displayText, placeId }) => {
+                  setToPlace(storedValue);
+                  setToText(displayText);
+                  setToPlaceId(placeId);
+                  updateSuggestedFare(fromPlace, storedValue);
+                }}
+              />
+            </div>
           </div>
-
-          <LocationAutocompleteInput
-            id="create-to"
-            label="Destination (To)"
-            placeholder="e.g. Vizag Airport, Railway Station…"
-            displayText={toText}
-            places={places}
-            onChangeText={(text) => {
-              setToText(text);
-              setToPlace(text);
-              setToPlaceId(undefined);
-            }}
-            onSelectPlace={({ storedValue, displayText, placeId }) => {
-              setToPlace(storedValue);
-              setToText(displayText);
-              setToPlaceId(placeId);
-              updateSuggestedFare(fromPlace, storedValue);
-            }}
-          />
         </div>
 
         {/* Live Google Maps Distance & Smart Fare strip */}

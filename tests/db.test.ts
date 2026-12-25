@@ -100,6 +100,10 @@ describe("leaving", () => {
     const c = await t.makeUser("Third Member");
     const rideId = await t.makeRide(owner.id, 2000);
     await t.as(b.id, "select join_ride($1)", [rideId]);
+    await t.admin(
+      "update ride_members set joined_at = joined_at - interval '1 minute' where ride_id = $1 and user_id = $2",
+      [rideId, b.id],
+    );
     await t.as(c.id, "select join_ride($1)", [rideId]);
 
     await t.as(owner.id, "select leave_ride($1)", [rideId]);

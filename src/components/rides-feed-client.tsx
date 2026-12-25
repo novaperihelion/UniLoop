@@ -165,6 +165,24 @@ export function RidesFeedClient({
     fromFilter || toFilter || queryFilter.trim() || dateFilter || timeFilter || onlyOpen || herMode,
   );
 
+  // Quick-destination tiles (Uber/Rapido-style 1-tap shortcuts with live ride counts)
+  const quickDestinations = useMemo(() => {
+    const basePool = rides.filter((r) => {
+      if (herMode && !(r.women_only && r.all_members_female)) return false;
+      if (onlyOpen && (r.status !== "OPEN" || r.seats_left <= 0)) return false;
+      return true;
+    });
+    const defs = [
+      { id: "vtz-airport", label: "Airport", icon: "✈" },
+      { id: "vskp-station", label: "Station", icon: "🚆" },
+      { id: "rtc-complex", label: "RTC Bus", icon: "🚌" },
+    ];
+    return defs.map((d) => ({
+      ...d,
+      count: basePool.filter((r) => matchesPlace(r.to_place, d.id, placesById)).length,
+    }));
+  }, [rides, herMode, onlyOpen, placesById]);
+
   // Visakhapatnam corridor en-route matches (cabs heading farther past user's desired stop)
   const enRouteMatches = useMemo(() => {
     const targetFrom = fromFilter || (queryFilter.trim().length >= 2 ? "campus" : "");
@@ -307,17 +325,17 @@ export function RidesFeedClient({
         aria-label="Search rides"
         className="card-shadow rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-3.5 sm:p-4"
       >
-        {/* Row 1: Primary search input + Filters button (mobile) */}
+        {/* Row 1: Uber-style "Where to?" search input + Filters button (mobile) */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
             <SearchMiniIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
             <input
               type="search"
-              aria-label="Search destination, pickup, or flight and train number"
+              aria-label="Where to? Search destination, pickup, or flight and train number"
               value={queryFilter}
               onChange={(e) => setQueryFilter(e.target.value)}
-              placeholder="Search place or flight # (e.g. Airport, 6E-512)…"
-              className="h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] pl-10 pr-3.5 text-base outline-none transition focus:border-[var(--accent)] sm:text-sm"
+              placeholder="Where to? Airport, Station, 6E-512…"
+              className="h-11 w-full rounded-2xl border border-[var(--border)] bg-[var(--bg)] pl-10 pr-3.5 text-base font-medium outline-none transition focus:border-[var(--accent)] sm:text-sm"
             />
           </div>
 
@@ -340,6 +358,43 @@ export function RidesFeedClient({
               </span>
             )}
           </button>
+        </div>
+
+        {/* 1-tap Quick Destination Shortcut Tiles */}
+        <div
+          role="group"
+          aria-label="Quick destinations"
+          className="mt-2.5 grid grid-cols-3 gap-2"
+        >
+          {quickDestinations.map((dest) => {
+            const active = toFilter === dest.id;
+            return (
+              <motion.button
+                key={dest.id}
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                aria-pressed={active}
+                onClick={() => setToFilter((cur) => (cur === dest.id ? "" : dest.id))}
+                className={`flex min-h-12 flex-col items-center justify-center rounded-2xl border px-2 py-2 text-center transition ${
+                  active
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                    : "border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--accent)]/60"
+                }`}
+              >
+                <span className="flex items-center gap-1 text-xs font-bold leading-tight">
+                  <span aria-hidden="true">{dest.icon}</span>
+                  <span>{dest.label}</span>
+                </span>
+                <span
+                  className={`mt-0.5 text-[10px] font-semibold ${
+                    active ? "text-[var(--accent)]" : "text-[var(--ink-muted)]"
+                  }`}
+                >
+                  {dest.count} {dest.count === 1 ? "ride" : "rides"}
+                </span>
+              </motion.button>
+            );
+          })}
         </div>
 
         {/* Row 2: Route, Date & Time filters — collapsed by default on phones, always visible on desktop */}

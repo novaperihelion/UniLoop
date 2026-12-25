@@ -30,7 +30,7 @@ import { buildUpiLink } from "@/lib/corridor";
 import { rupees, shareFor } from "@/lib/fare";
 import { BAG_OPTIONS, cabFitFor, formatTripCode } from "@/lib/luggage";
 import { formatDurationMin, type RouteEstimate } from "@/lib/routes";
-import { formatWhen, istDate, istTime, minutesUntil, relativeFromNow } from "@/lib/time";
+import { formatDay, formatTime, formatWhen, istDate, istTime, minutesUntil, relativeFromNow } from "@/lib/time";
 import {
   buildRideIcs,
   buildSafetyWhatsAppUrl,
@@ -920,89 +920,153 @@ function RideDetailBody({
               </div>
             )}
 
-            {/* Compact Route + Fare + Boot Space summary card */}
-            <div className="rounded-2xl bg-[var(--bg)] p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 space-y-1 text-xs text-[var(--ink-muted)]">
-                  <p>
-                    <span className="font-semibold text-[var(--ink)]">From:</span> {fromName}
-                  </p>
-                  <p>
-                    <span className="font-semibold text-[var(--ink)]">To:</span> {toName}
-                  </p>
+            {/* Boarding-Card Trip Pass Summary with connected ● Pickup → ■ Drop timeline */}
+            <div className="overflow-hidden rounded-[24px] border border-[var(--border)] bg-[var(--bg)]">
+              {/* Pass top strip: Departure time + Flight/Train # or status */}
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--border)]/80 bg-[var(--surface-muted)]/70 px-4 py-2.5">
+                <div className="flex min-w-0 items-center gap-1.5 text-xs">
+                  <span className="font-bold text-[var(--ink)]">
+                    {formatDay(ride.depart_at)} · {formatTime(ride.depart_at)}
+                  </span>
+                  {isActive && (
+                    <span className="truncate text-[11px] font-medium text-[var(--ink-muted)]">
+                      ({relativeFromNow(ride.depart_at)})
+                    </span>
+                  )}
                 </div>
-                {ride.trip_code && (
-                  <span className="shrink-0 rounded-full bg-[var(--ink)] px-2.5 py-1 text-[11px] font-bold tracking-wide text-white">
+                {ride.trip_code ? (
+                  <span className="shrink-0 rounded-full bg-[var(--ink)] px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white">
                     {formatTripCode(ride.trip_code)}
                   </span>
-                )}
-              </div>
-
-              <div className="mt-3.5 grid grid-cols-3 gap-2 border-t border-[var(--border)] pt-3 text-center">
-                <div>
-                  <p className="text-[11px] text-[var(--ink-muted)]">Whole cab</p>
-                  <p className="text-sm font-bold">{rupees(ride.est_fare)}</p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-[var(--ink-muted)]">Seats</p>
-                  <p className="text-sm font-bold">
-                    {displayMembersCount} / {ride.seats_total}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-[var(--ink-muted)]">Your share</p>
-                  <p className="text-sm font-bold text-[var(--accent)]">
-                    ~{rupees(isMember ? perHeadNow : ride.share_if_join)}
-                  </p>
-                </div>
-              </div>
-
-              {/* Luggage fit + Google Maps ETA */}
-              <div className="mt-3 space-y-2.5 border-t border-[var(--border)] pt-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-[var(--ink-muted)]">
-                    🧳 <strong className="text-[var(--ink)]">{totalBagsNow}</strong> large bag{totalBagsNow === 1 ? "" : "s"}
-                  </span>
+                ) : (
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                      cabFit.needsSuv
-                        ? "bg-[var(--warning-soft)] text-[var(--warning)]"
-                        : "bg-[var(--success-soft)] text-[var(--success)]"
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                      ride.status === "OPEN"
+                        ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                        : ride.status === "CANCELLED"
+                          ? "bg-[var(--danger-soft)] text-[var(--danger)]"
+                          : "bg-[var(--surface)] text-[var(--ink-muted)]"
                     }`}
                   >
-                    {cabFit.label}
+                    {ride.status}
                   </span>
+                )}
+              </div>
+
+              {/* Connected vertical ● Pickup → ■ Drop route timeline */}
+              <div className="px-4 py-4">
+                <div className="grid grid-cols-[18px_1fr] gap-x-3">
+                  {/* Pickup node + dashed line */}
+                  <div className="flex flex-col items-center pt-1.5" aria-hidden="true">
+                    <span className="h-3 w-3 shrink-0 rounded-full bg-[var(--accent)] ring-4 ring-[var(--accent-soft)]" />
+                    <span className="my-1.5 w-0 flex-1 border-l-2 border-dashed border-[var(--border)]" />
+                  </div>
+                  <div className="min-w-0 pb-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+                      Pickup
+                    </p>
+                    <p className="mt-0.5 text-sm font-bold leading-snug text-[var(--ink)]">
+                      {fromName}
+                    </p>
+                    {routeEstimate && (
+                      <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-muted)]">
+                        <span className="text-[var(--ink)]">{routeEstimate.distanceKm.toFixed(1)} km</span>
+                        <span>·</span>
+                        <span className="text-[var(--ink)]">{formatDurationMin(routeEstimate.durationMin)}</span>
+                        <span>in traffic</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Drop node */}
+                  <div className="flex flex-col items-center pt-1.5" aria-hidden="true">
+                    <span className="h-3 w-3 shrink-0 rounded-[3px] bg-[var(--ink)] ring-4 ring-[var(--surface-muted)]" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+                      Drop-off
+                    </p>
+                    <p className="mt-0.5 text-sm font-bold leading-snug text-[var(--ink)]">
+                      {toName}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Perforated boarding-pass divider with side ticket notches */}
+              <div className="relative flex items-center" aria-hidden="true">
+                <span className="-ml-2.5 h-5 w-5 shrink-0 rounded-full border border-[var(--border)] bg-[var(--surface)]" />
+                <div className="mx-1 h-px flex-1 border-t border-dashed border-[var(--border)]" />
+                <span className="-mr-2.5 h-5 w-5 shrink-0 rounded-full border border-[var(--border)] bg-[var(--surface)]" />
+              </div>
+
+              {/* Boarding-pass fare, seats & luggage footer */}
+              <div className="px-4 pb-4 pt-3">
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div>
+                    <p className="text-[11px] text-[var(--ink-muted)]">Whole cab</p>
+                    <p className="text-sm font-bold">{rupees(ride.est_fare)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-[var(--ink-muted)]">Seats</p>
+                    <p className="text-sm font-bold">
+                      {displayMembersCount} / {ride.seats_total}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-[var(--ink-muted)]">Your share</p>
+                    <p className="text-sm font-bold text-[var(--accent)]">
+                      ~{rupees(isMember ? perHeadNow : ride.share_if_join)}
+                    </p>
+                  </div>
                 </div>
 
-                {isMember && isActive && myMemberRow && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-[var(--ink-muted)]">Your bags:</span>
-                    <div className="flex gap-1.5">
-                      {BAG_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          disabled={pending}
-                          onClick={() => handleUpdateMyBags(opt.value)}
-                          className={`h-8 rounded-lg px-2.5 text-xs font-semibold transition ${
-                            myMemberRow.bags === opt.value
-                              ? "bg-[var(--ink)] text-white"
-                              : "border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]"
-                          }`}
-                        >
-                          {opt.short}
-                        </button>
-                      ))}
-                    </div>
+                {/* Luggage fit + member bag adjustment */}
+                <div className="mt-3 space-y-2.5 border-t border-[var(--border)]/80 pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-[var(--ink-muted)]">
+                      🧳 <strong className="text-[var(--ink)]">{totalBagsNow}</strong> large bag{totalBagsNow === 1 ? "" : "s"}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        cabFit.needsSuv
+                          ? "bg-[var(--warning-soft)] text-[var(--warning)]"
+                          : "bg-[var(--success-soft)] text-[var(--success)]"
+                      }`}
+                    >
+                      {cabFit.label}
+                    </span>
                   </div>
-                )}
 
-                {routeEstimate && (
-                  <p className="text-[11px] text-[var(--ink-muted)]">
-                    <strong className="text-[var(--ink)]">{routeEstimate.distanceKm.toFixed(1)} km</strong> ·{" "}
-                    <strong className="text-[var(--ink)]">{formatDurationMin(routeEstimate.durationMin)}</strong> in traffic · Est. ~{rupees(routeEstimate.suggestedFare)} via Google Maps
-                  </p>
-                )}
+                  {isMember && isActive && myMemberRow && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-[var(--ink-muted)]">Your bags:</span>
+                      <div className="flex gap-1.5">
+                        {BAG_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            disabled={pending}
+                            onClick={() => handleUpdateMyBags(opt.value)}
+                            className={`h-8 rounded-lg px-2.5 text-xs font-semibold transition ${
+                              myMemberRow.bags === opt.value
+                                ? "bg-[var(--ink)] text-white"
+                                : "border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]"
+                            }`}
+                          >
+                            {opt.short}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {routeEstimate && (
+                    <p className="text-[11px] text-[var(--ink-muted)]">
+                      Smart fare est. ~{rupees(routeEstimate.suggestedFare)} · Powered by Google Maps
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
 
