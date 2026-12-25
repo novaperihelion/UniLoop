@@ -82,7 +82,6 @@ export function RidesFeedClient({
   const [queryFilter, setQueryFilter] = useState<string>("");
   const [dateFilter, setDateFilter] = useState<string>("");
   const [timeFilter, setTimeFilter] = useState<string>("");
-  const [onlyOpen, setOnlyOpen] = useState<boolean>(false);
   const [herMode, setHerMode] = useState<boolean>(false);
 
   // Mobile ergonomics: collapse advanced route/date/time filters on phones by default
@@ -113,10 +112,10 @@ export function RidesFeedClient({
     const q = queryFilter.trim().toLowerCase();
 
     const matched = rides.filter((r) => {
+      if (r.status !== "OPEN" || r.seats_left <= 0) return false;
       if (herMode && !(r.women_only && r.all_members_female)) return false;
       if (fromFilter && !matchesPlace(r.from_place, fromFilter, placesById)) return false;
       if (toFilter && !matchesPlace(r.to_place, toFilter, placesById)) return false;
-      if (onlyOpen && (r.status !== "OPEN" || r.seats_left <= 0)) return false;
 
       if (q) {
         const fromLabel = (placesById[r.from_place]?.name ?? r.from_place).toLowerCase();
@@ -157,19 +156,19 @@ export function RidesFeedClient({
     }
 
     return matched;
-  }, [rides, placesById, herMode, fromFilter, toFilter, queryFilter, dateFilter, timeFilter, onlyOpen, sortBy]);
+  }, [rides, placesById, herMode, fromFilter, toFilter, queryFilter, dateFilter, timeFilter, sortBy]);
 
   const advancedFilterCount =
     (fromFilter ? 1 : 0) + (toFilter ? 1 : 0) + (dateFilter ? 1 : 0) + (timeFilter ? 1 : 0);
   const hasFilters = Boolean(
-    fromFilter || toFilter || queryFilter.trim() || dateFilter || timeFilter || onlyOpen || herMode,
+    fromFilter || toFilter || queryFilter.trim() || dateFilter || timeFilter || herMode,
   );
 
-  // Quick-destination tiles (Uber/Rapido-style 1-tap shortcuts with live ride counts)
+  // Quick-destination tiles (1-tap shortcuts with live open ride counts)
   const quickDestinations = useMemo(() => {
     const basePool = rides.filter((r) => {
+      if (r.status !== "OPEN" || r.seats_left <= 0) return false;
       if (herMode && !(r.women_only && r.all_members_female)) return false;
-      if (onlyOpen && (r.status !== "OPEN" || r.seats_left <= 0)) return false;
       return true;
     });
     const defs = [
@@ -181,7 +180,7 @@ export function RidesFeedClient({
       ...d,
       count: basePool.filter((r) => matchesPlace(r.to_place, d.id, placesById)).length,
     }));
-  }, [rides, herMode, onlyOpen, placesById]);
+  }, [rides, herMode, placesById]);
 
   // Visakhapatnam corridor en-route matches (cabs heading farther past user's desired stop)
   const enRouteMatches = useMemo(() => {
@@ -253,7 +252,6 @@ export function RidesFeedClient({
     setQueryFilter("");
     setDateFilter("");
     setTimeFilter("");
-    setOnlyOpen(false);
     setHerMode(false);
   }
 
@@ -268,27 +266,32 @@ export function RidesFeedClient({
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {/* Clean, single-row header on phones so ride cards appear immediately */}
+      {/* Clean, single-row header with HER Mode switch */}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-bold tracking-tight sm:text-3xl">Find a cab pool</h1>
           <p className="mt-0.5 hidden text-sm text-[var(--ink-muted)] sm:block">
-            Search by route &amp; time (matches within 60 min) or browse all upcoming rides.
+            Search open rides by route &amp; time (within 60 min) or post your own cab.
           </p>
         </div>
 
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.96 }}
-          onClick={() => {
-            setCreatePreset(null);
-            setCreateOpen(true);
-          }}
-          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--accent-hover)] sm:px-5"
-        >
-          <span className="text-base leading-none">+</span>
-          <span>{herMode ? "Post HER" : "Post ride"}</span>
-        </motion.button>
+        {isFemale && (
+          <motion.button
+            type="button"
+            role="switch"
+            aria-checked={herMode}
+            whileTap={{ scale: 0.96 }}
+            onClick={() => setHerMode((v) => !v)}
+            className={`inline-flex h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-xs font-bold tracking-wide transition ${
+              herMode
+                ? "border-[var(--her)] bg-[var(--her)] text-white shadow-sm"
+                : "border-[var(--her-border)] bg-[var(--her-soft)] text-[var(--her)] hover:border-[var(--her)]"
+            }`}
+          >
+            <span className={`h-2 w-2 rounded-full ${herMode ? "bg-white" : "bg-[var(--her)]"}`} />
+            <span>HER Mode</span>
+          </motion.button>
+        )}
       </div>
 
       {/* 1-tap Return Trip Suggestion after posting an outbound ride */}
@@ -467,37 +470,20 @@ export function RidesFeedClient({
           </div>
         </div>
 
-        {/* Row 3: Quick-pill bar (HER Mode, Open Seats, active time chip, Watch, Clear) */}
+        {/* Row 3: Action bar (Post ride, active time chip, Watch route, Clear) */}
         <div className="no-scrollbar mt-3 flex items-center gap-2 overflow-x-auto pb-0.5">
-          {isFemale && (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={herMode}
-              onClick={() => setHerMode((v) => !v)}
-              className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition ${
-                herMode
-                  ? "border-[var(--her)] bg-[var(--her)] text-white"
-                  : "border-[var(--her-border)] bg-[var(--her-soft)] text-[var(--her)]"
-              }`}
-            >
-              <span className={`h-2 w-2 rounded-full ${herMode ? "bg-white" : "bg-[var(--her)]"}`} />
-              <span>HER Mode</span>
-            </button>
-          )}
-
-          <button
+          <motion.button
             type="button"
-            aria-pressed={onlyOpen}
-            onClick={() => setOnlyOpen((v) => !v)}
-            className={`inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-xs font-semibold transition ${
-              onlyOpen
-                ? "bg-[var(--ink)] text-white"
-                : "bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
-            }`}
+            whileTap={{ scale: 0.96 }}
+            onClick={() => {
+              setCreatePreset(null);
+              setCreateOpen(true);
+            }}
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white shadow-xs transition hover:bg-[var(--accent-hover)]"
           >
-            Open seats
-          </button>
+            <span className="text-sm leading-none">+</span>
+            <span>{herMode ? "Post HER ride" : "Post ride"}</span>
+          </motion.button>
 
           {timeFilter && (
             <button
@@ -506,7 +492,7 @@ export function RidesFeedClient({
                 setTimeFilter("");
                 setDateFilter("");
               }}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 text-xs font-semibold text-[var(--accent)]"
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 text-xs font-semibold text-[var(--accent)]"
             >
               <span>{timeFilter} (±1h)</span>
               <span aria-hidden="true">✕</span>
@@ -518,7 +504,7 @@ export function RidesFeedClient({
               type="button"
               disabled={watchPending}
               onClick={handleWatchSlot}
-              className="inline-flex h-9 shrink-0 items-center rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
+              className="inline-flex h-10 shrink-0 items-center rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]"
             >
               🔔 Watch route
             </button>
@@ -528,7 +514,7 @@ export function RidesFeedClient({
             <button
               type="button"
               onClick={clearFilters}
-              className="inline-flex h-9 shrink-0 items-center px-2 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              className="inline-flex h-10 shrink-0 items-center px-2 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
             >
               Clear all
             </button>

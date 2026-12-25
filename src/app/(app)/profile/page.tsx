@@ -1,14 +1,12 @@
-import { getPlaces, requireProfile } from "@/lib/auth";
-import { getRouteEstimatesForRides } from "@/lib/routes.server";
+import { requireProfile } from "@/lib/auth";
 import { createSupabaseServer } from "@/lib/supabase/server";
-import { computeUserImpact } from "@/lib/travel-utils";
+import { computeUserSavings } from "@/lib/travel-utils";
 import type { MyRide } from "@/lib/types";
 import { ProfileClient } from "./profile-client";
 
 export default async function ProfilePage() {
-  const [profile, places, supabase] = await Promise.all([
+  const [profile, supabase] = await Promise.all([
     requireProfile(),
-    getPlaces(),
     createSupabaseServer(),
   ]);
 
@@ -19,9 +17,7 @@ export default async function ProfilePage() {
     .limit(100);
 
   const myRides = (data as MyRide[]) ?? [];
-  const placesById = Object.fromEntries(places.map((p) => [p.id, p]));
-  const routeEstimates = await getRouteEstimatesForRides(myRides, places);
-  const impact = computeUserImpact(myRides, placesById, routeEstimates);
+  const savings = computeUserSavings(myRides);
 
-  return <ProfileClient profile={profile} impact={impact} />;
+  return <ProfileClient profile={profile} savings={savings} />;
 }

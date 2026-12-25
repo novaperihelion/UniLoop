@@ -5,7 +5,7 @@ import { cabFitFor, formatTripCode } from "@/lib/luggage";
 import { findSimilarOpenRides, matchesPlace } from "@/lib/places-match";
 import { buildExternalRideLinks, calculateSmartFare, formatDurationMin, getPlaceAddress } from "@/lib/routes";
 import { formatDay, formatTime, istDate, istInputToISO, relativeFromNow } from "@/lib/time";
-import { buildRideIcs, buildSafetyWhatsAppUrl, computeUserImpact } from "@/lib/travel-utils";
+import { buildRideIcs, buildSafetyWhatsAppUrl, computeUserSavings } from "@/lib/travel-utils";
 import type { MyRide, Place, Ride } from "@/lib/types";
 
 describe("time helpers (IST)", () => {
@@ -221,7 +221,7 @@ describe("smart place matching and duplicate ride detection", () => {
     expect(upi).toContain("am=163");
   });
 
-  it("computes fare savings and CO2 avoided, exports .ics with alarms, and targets saved family WhatsApp", () => {
+  it("computes fare savings, exports .ics with alarms, and targets saved family WhatsApp", () => {
     const sharedRide: MyRide = {
       id: "r-impact-1",
       from_place: "campus",
@@ -264,20 +264,10 @@ describe("smart place matching and duplicate ride detection", () => {
 
     const cancelledRide: MyRide = { ...sharedRide, id: "r-cancelled", status: "CANCELLED" };
 
-    const impact = computeUserImpact([sharedRide, cancelledRide], placesById, {
-      "campus->vtz-airport": {
-        distanceKm: 24,
-        durationMin: 40,
-        staticDurationMin: 36,
-        suggestedFare: 600,
-        fareBreakdown: "",
-        source: "google_maps",
-      },
-    });
-    // Saved: 600 - 200 = 400; CO2: (2/3) * 24 * 0.15 = 2.4 kg
-    expect(impact.sharedTrips).toBe(1);
-    expect(impact.totalSavedRs).toBe(400);
-    expect(impact.co2SavedKg).toBe(2.4);
+    const savings = computeUserSavings([sharedRide, cancelledRide]);
+    // Saved: 600 - 200 = 400
+    expect(savings.sharedTrips).toBe(1);
+    expect(savings.totalSavedRs).toBe(400);
 
     const ics = buildRideIcs({
       rideId: sharedRide.id,

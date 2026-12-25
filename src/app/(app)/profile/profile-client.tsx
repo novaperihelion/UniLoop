@@ -12,7 +12,7 @@ import {
   readEmergencyContact,
   saveEmergencyContact,
   subscribeEmergencyContact,
-  type UserImpact,
+  type UserSavings,
 } from "@/lib/travel-utils";
 import type { MyProfile } from "@/lib/types";
 
@@ -25,10 +25,10 @@ const GENDER_LABELS: Record<string, string> = {
 
 interface ProfileClientProps {
   profile: MyProfile;
-  impact: UserImpact;
+  savings: UserSavings;
 }
 
-export function ProfileClient({ profile, impact }: ProfileClientProps) {
+export function ProfileClient({ profile, savings }: ProfileClientProps) {
   const [name, setName] = useState(profile.full_name ?? "");
   const [phone, setPhone] = useState(profile.phone ?? "");
   const [saved, setSaved] = useState(false);
@@ -98,18 +98,18 @@ export function ProfileClient({ profile, impact }: ProfileClientProps) {
         </p>
       </div>
 
-      {/* Savings & Eco Impact card */}
+      {/* Pooling Savings & Reliability summary card (factual metrics only) */}
       <section
-        aria-label="Your savings and eco impact"
+        aria-label="Your pooling summary"
         className="card-shadow rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5"
       >
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)]">
-            Your pooling impact
+            Your pooling summary
           </p>
           {profile.completed_rides > 0 && profile.no_show_count === 0 && (
             <span className="rounded-full bg-[var(--success-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--success)]">
-              ✓ {profile.completed_rides} reliable trip{profile.completed_rides === 1 ? "" : "s"}
+              ✓ 0 no-shows
             </span>
           )}
         </div>
@@ -117,28 +117,28 @@ export function ProfileClient({ profile, impact }: ProfileClientProps) {
         <div className="mt-3 grid grid-cols-3 gap-2.5 text-center">
           <div className="rounded-2xl bg-[var(--accent-soft)]/70 px-2 py-3">
             <p className="text-lg font-bold tracking-tight text-[var(--accent)]">
-              {rupees(impact.totalSavedRs)}
+              {rupees(savings.totalSavedRs)}
             </p>
             <p className="mt-0.5 text-[11px] font-medium text-[var(--ink-muted)]">Est. saved</p>
           </div>
-          <div className="rounded-2xl bg-[var(--success-soft)] px-2 py-3">
-            <p className="text-lg font-bold tracking-tight text-[var(--success)]">
-              {impact.co2SavedKg.toFixed(1)} kg
-            </p>
-            <p className="mt-0.5 text-[11px] font-medium text-[var(--ink-muted)]">CO₂ avoided</p>
-          </div>
           <div className="rounded-2xl bg-[var(--bg)] px-2 py-3">
             <p className="text-lg font-bold tracking-tight text-[var(--ink)]">
-              {impact.sharedTrips}
+              {savings.sharedTrips}
             </p>
             <p className="mt-0.5 text-[11px] font-medium text-[var(--ink-muted)]">Shared cabs</p>
+          </div>
+          <div className="rounded-2xl bg-[var(--success-soft)] px-2 py-3">
+            <p className="text-lg font-bold tracking-tight text-[var(--success)]">
+              {profile.completed_rides}
+            </p>
+            <p className="mt-0.5 text-[11px] font-medium text-[var(--ink-muted)]">Completed</p>
           </div>
         </div>
 
         <p className="mt-3 text-[11px] leading-relaxed text-[var(--ink-muted)]">
-          {impact.sharedTrips > 0
-            ? `Estimated across ${impact.sharedTrips} pooled ride${impact.sharedTrips === 1 ? "" : "s"} (~${impact.totalSharedKm} km) compared to taking separate solo cabs.`
-            : "Join or share a cab pool to start tracking your fare savings and CO₂ avoided."}
+          {savings.sharedTrips > 0
+            ? `Estimated across ${savings.sharedTrips} pooled ride${savings.sharedTrips === 1 ? "" : "s"} compared to paying the full cab fare alone.`
+            : "Join or share a cab pool to start tracking your estimated fare savings."}
         </p>
       </section>
 

@@ -1,57 +1,28 @@
 import { normalisePhone } from "@/lib/fare";
-import { routeKey, type RouteEstimate } from "@/lib/routes";
-import type { MyRide, Place } from "@/lib/types";
+import type { MyRide } from "@/lib/types";
 
-export interface UserImpact {
+export interface UserSavings {
   sharedTrips: number;
   totalSavedRs: number;
-  co2SavedKg: number;
-  totalSharedKm: number;
-}
-
-const CO2_KG_PER_KM = 0.15; // ~150 g CO2/km for a typical Indian compact sedan/cab
-
-function fallbackDistanceKm(fromPlace: string, toPlace: string, placesById: Record<string, Place>): number {
-  const fromKind = placesById[fromPlace]?.kind;
-  const toKind = placesById[toPlace]?.kind;
-  const text = `${fromPlace} ${toPlace}`.toLowerCase();
-  if (fromKind === "AIRPORT" || toKind === "AIRPORT" || /airport|vtz/.test(text)) return 24;
-  if (fromKind === "RAILWAY" || toKind === "RAILWAY" || /station|duvvada/.test(text)) return 18;
-  return 12;
 }
 
 /**
- * Estimates a student's fare savings and CO2 avoided from sharing cabs
- * instead of travelling solo. Uses live Google Maps route distances when
- * available and sensible Visakhapatnam hub averages otherwise.
+ * Calculates a student's estimated fare savings from pooling cabs instead of
+ * paying for a whole cab alone (only factual fare & seat counts from Postgres).
  */
-export function computeUserImpact(
-  rides: MyRide[],
-  placesById: Record<string, Place>,
-  routeEstimates: Record<string, RouteEstimate>,
-): UserImpact {
+export function computeUserSavings(rides: MyRide[]): UserSavings {
   let sharedTrips = 0;
   let totalSavedRs = 0;
-  let co2SavedKg = 0;
-  let totalSharedKm = 0;
 
   for (const r of rides) {
     if (r.status === "CANCELLED" || r.member_count < 2) continue;
     sharedTrips += 1;
     totalSavedRs += Math.max(0, r.est_fare - r.share_now);
-
-    const est = routeEstimates[routeKey(r.from_place, r.to_place)];
-    const km = est?.distanceKm ?? fallbackDistanceKm(r.from_place, r.to_place, placesById);
-    totalSharedKm += km;
-    // Pooling k riders replaces k solo cabs with 1 cab -> (k-1)/k of a car's emissions avoided per rider
-    co2SavedKg += ((r.member_count - 1) / r.member_count) * km * CO2_KG_PER_KM;
   }
 
   return {
     sharedTrips,
     totalSavedRs: Math.round(totalSavedRs),
-    co2SavedKg: Math.round(co2SavedKg * 10) / 10,
-    totalSharedKm: Math.round(totalSharedKm),
   };
 }
 
