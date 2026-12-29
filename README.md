@@ -1,125 +1,119 @@
 # UniLoop — Campus Cab Pooling PWA
 
-UniLoop is a mobile-first Progressive Web App (PWA) for college students travelling to the airport or railway station to find others leaving around the same time and split the cab fare. It replaces messy campus WhatsApp cab-sharing groups with a structured, race-safe workflow. **UniLoop does not book cabs or handle payments.**
+**Live App:** https://uniloop-iota.vercel.app  
+**Focus Area:** Focus Area 1 — Travel & Cab Pooling (Built for **GITAM Visakhapatnam, Rushikonda**)
+
+UniLoop is a mobile-first Progressive Web App (PWA) for college students travelling between campus and Visakhapatnam's Airport (VTZ), Railway Station (VSKP), Duvvada, RTC Bus Complex, or any city address to find co-riders leaving around the same time and split the cab fare fairly. It replaces chaotic campus WhatsApp cab-sharing groups with a structured, race-safe, privacy-first workflow. **UniLoop coordinates student pools and fare splits — it does not book cabs or process payments.**
 
 ---
 
-## 1. Why WhatsApp Groups Fail (and Why UniLoop Works)
+## 1. Why Campus WhatsApp Groups Fail (and Why UniLoop Works)
 
 | What breaks in campus WhatsApp groups | How UniLoop solves it |
 | --- | --- |
-| **Buried messages:** "Anyone going to airport on Friday 6pm?" disappears under 80 replies in an hour. | **Structured ±60 min search:** Pick route, date, and time to see matching rides in a clean masonry feed. |
-| **Double booking the last seat:** Two students reply "I'm in!" at the same time for the 4th seat. | **Atomic Postgres row locks:** `join_ride()` locks the ride row (`FOR UPDATE`), plus a DB `CHECK (member_count <= seats_total)` constraint guarantees zero overbooking. |
-| **Ghosting & last-minute dropouts:** People forget they said yes, leaving co-riders paying double at the gate. | **T-3h confirm / T-2h auto-release:** `pg_cron` asks members to confirm 3 hours before departure and automatically releases unconfirmed seats 2 hours before. |
-| **Creator cancels or leaves:** The whole group collapses or sits in limbo. | **Automatic ownership hand-over:** If the creator leaves, the earliest-joined member becomes the new owner and is notified. If nobody is left, the ride is cancelled cleanly. |
-| **Privacy vs. trust:** Posting your phone number in a 600-person group exposes it to everyone. | **Row Level Security (RLS):** Phone numbers live in a separate `contacts` table readable *only* by members of the same ride. Only verified `@college-domain` emails can sign in. |
+| **Buried messages & duplicate cabs:** *"Anyone going to VTZ Friday 6pm?"* vanishes under 80 messages while two students book separate cabs 10 minutes apart. | **Structured search & duplicate-ride alerts:** 1-tap quick-destination tiles (`Airport`, `Station`, `RTC Bus`), ±60 min IST time matching, flight/train `#` search, en-route NH-16 corridor matching, and a duplicate-ride warning when posting within 60 min of an existing cab. |
+| **Double booking the last seat:** Two students reply *"I'm in!"* simultaneously for the 4th seat. | **Atomic Postgres row locks:** `join_ride()` locks the ride row (`SELECT ... FOR UPDATE`), paired with `CHECK (member_count <= seats_total)` — zero overbooking (provable live via `/admin` → **Live race test**). |
+| **4 AM no-shows & flaky dropouts:** Students oversleep or back out last minute, leaving co-riders paying double at the gate. | **T-3h confirm / T-2h auto-release + Calendar alarms:** `pg_cron` prompts riders to confirm 3h before departure, auto-releases unconfirmed seats at 2h to waitlisted students, and every ride supports 1-tap `.ics` Calendar export with built-in T-3h & T-45m alarms. |
+| **Host leaves or cancels:** The group collapses or sits in limbo. | **Automatic ownership hand-over:** If the creator leaves, Postgres transfers ownership to the earliest-joined co-rider and notifies everyone. |
+| **Phone number exposure & women's safety:** Posting your phone number in a 600-student chat leaks contacts to strangers; female students hesitate to ride with unknown men. | **Database-enforced RLS + HER Mode:** Phone numbers and UPI credentials live in a separate `contacts` table unlocked *only* for co-riders in the same ride. **HER Mode** restricts women-only rides at the Postgres RLS and RPC layer, with one-time locked onboarding gender and `HER_MISUSE` admin blocking. |
+| **Luggage surprises & fare disputes:** Four students show up at the gate with 6 giant suitcases for a hatchback, or co-riders don't know the real Uber bill or host's UPI. | **Luggage meter, Group Chat & Transparent UPI Split:** Live luggage boot-fit indicator (`Sedan` vs. `SUV`), private ride group chat, optional account **UPI QR / copyable UPI ID & UPI Number** under **Cab & Pay**, and a co-rider prompt to **verify the final fare directly with the ride admin** before paying. |
 
 ---
 
-## 2. Tech Stack & Credits
+## 2. Live Demo & Judge Walkthrough
 
-- **Framework:** [Next.js 16](https://nextjs.org/) (App Router, TypeScript, Server Actions)
-- **Styling:** [Tailwind CSS v4](https://tailwindcss.com/)
-- **Animations:** [Motion (Framer Motion)](https://motion.dev/) — 200–250ms GPU-composited transitions with automatic `prefers-reduced-motion` support
-- **Backend & Database:** [Supabase](https://supabase.com/) (PostgreSQL, Auth OTP, Row Level Security, Realtime, `pg_cron`)
-- **Routing & Live ETA:** [Google Maps Platform Routes API](https://developers.google.com/maps/documentation/routes?utm_campaign=gmp_git_agentskills_v1) (`v2:computeRoutes`, server-side only) + pre-filled Uber / Rapido / Google Maps deep links
-- **Testing:** [Vitest](https://vitest.dev/) + [PGlite](https://pglite.dev/) (real Postgres in WebAssembly for testing SQL functions, RLS, and concurrency locally)
+Open **https://uniloop-iota.vercel.app** — no signup needed to test everything:
+
+- **Judge / Demo Sandbox (isolated sample data via `is_demo = true`):**
+  - **`Asha (HER)`** — Female student with HER Mode enabled.
+  - **`Kabir (Student 2)`** — Male student (open in a second/incognito tab to test live 2-device sync, HER privacy isolation, group chat, cab plate logging, and UPI split).
+  - **`Demo Admin (Moderation & Job Simulator)`** — Includes moderation tabs (`Reports`, `Rides`, `Users`), **Live race test** (fires two simultaneous `join_ride()` calls against live Supabase Postgres), **Simulate T-2h** seat release, and **Reset demo**.
+- **Real Campus Auth:** Supports `@student.gitam.edu` college email magic-link / OTP login via `/auth/callback`, followed by one-time onboarding (name, phone, locked gender, and optional UPI QR/ID/Number).
+
+---
+
+## 3. Tech Stack & Open-Source Credits
+
+- **Framework:** [Next.js 16](https://nextjs.org/) (App Router, Turbopack, TypeScript, Server Actions, Proxy middleware) & [React 19](https://react.dev/)
+- **Styling & Motion:** [Tailwind CSS v4](https://tailwindcss.com/) & [Motion (`motion/react`)](https://motion.dev/)
+- **Backend, Auth & Database:** [Supabase](https://supabase.com/) (`@supabase/supabase-js`, `@supabase/ssr`) — PostgreSQL, Row Level Security (RLS), Email Auth, Realtime WebSockets, and `pg_cron`
+- **Maps, Autocomplete & Live ETA:** [Google Maps Platform](https://developers.google.com/maps) — Routes API (`v2:computeRoutes`), Places API (New) Autocomplete (`places:autocomplete`), and Nearby Search (`places:searchNearby`), called strictly server-side, with pre-filled **Uber** & **Google Maps** deep links
+- **Testing:** [Vitest](https://vitest.dev/) + [PGlite](https://pglite.dev/) (real PostgreSQL in WebAssembly) — **46 automated tests** (29 DB/RLS/concurrency tests + 17 unit tests)
 - **Hosting:** [Vercel](https://vercel.com/)
 
 ---
 
-## 3. Architecture & Edge Cases Handled
+## 4. Architecture & Edge Cases Handled
 
-### Read-Only Tables, Write-Only via RPCs
-Browsers can **only `SELECT`** from tables (protected by Row Level Security). Every state change (`create_ride`, `join_ride`, `leave_ride`, `confirm_seat`, `update_ride_time`, `report_user`, `admin_*`) goes through a `SECURITY DEFINER` PostgreSQL function. Even if someone opens DevTools and calls Supabase directly, they cannot overbook a ride, read a stranger's phone number, or promote themselves to admin.
+### Read-Only Tables, Write-Only via `SECURITY DEFINER` RPCs
+Clients can only `SELECT` rows permitted by Postgres **Row Level Security**. Every state change (`create_ride`, `join_ride`, `leave_ride`, `complete_ride`, `cancel_ride`, `confirm_seat`, `update_ride_time`, `update_ride_fare`, `update_ride_cab_and_upi`, `mark_fare_paid`, `confirm_fare_received`, `send_ride_message`, `mark_at_pickup`, `watch_route`, `report_user`, `admin_*`) executes inside a validated PostgreSQL function.
 
-### Concurrency & Messy Edge Cases
-- **Last-seat race condition:** `join_ride(p_ride)` acquires `SELECT ... FROM rides WHERE id = p_ride FOR UPDATE`. Two simultaneous requests serialize cleanly: one gets the seat and flips status to `FULL`, the second gets `"Sorry, this ride just filled up"`. Covered by an automated concurrency test in `tests/db.test.ts`.
-- **90-minute clash prevention:** A student cannot be in two active rides departing within 90 minutes of each other, preventing accidental double-booking and spam.
-- **Anti-spam limit:** At most 3 upcoming created rides per student and at most 10 reports per day.
-- **Time change re-acceptance:** Changing `depart_at` increments `time_version`, clears confirmations, and notifies members so they must explicitly accept the new time or leave.
-- **Lonely creator warning:** At T-3h, if a ride still has only 1 member (`member_count = 1`), the creator receives an `ALONE_WARNING` alert.
-- **Demo world isolation:** Judge demo accounts have `app_metadata.is_demo = true` (only settable by the service role). RLS enforces `is_demo = me_is_demo()` everywhere so demo users only see sample data and real students never see demo rides.
-- **HER Mode (Women-only safety mode):** Female students can toggle **HER Mode** on Search to view only verified women-only rides where every member is female, and post women-only rides. Enforced at the database level via Row Level Security (non-female accounts cannot even view HER rides), `create_ride()` / `join_ride()` gender checks, one-time onboarding gender lock, and `HER_MISUSE` reporting with 1-tap Uphold & Block for admins.
-- **Ride-scoped Group Chat:** Once you join a ride, a private **Group Chat** tab unlocks inside Ride Details (backed by `ride_messages` + Supabase Realtime) so co-riders can check luggage space, cab size (sedan vs. SUV), and pickup gate. Enforced by Postgres RLS so outsiders cannot read or send messages, with 20 msg/min spam protection and 10-minute notification throttling so chat never spams the Alerts tab.
-- **Timezones:** All timestamps are stored as `timestamptz` (UTC) in Postgres and formatted/parsed in `Asia/Kolkata` (IST).
+### Messy Real-World Edge Cases Handled
+- **Last-seat race condition (`FOR UPDATE`):** `join_ride()` locks the ride row in Postgres before checking `member_count < seats_total`, preventing overbooking under simultaneous clicks. Verified both by automated tests in `tests/db.test.ts` and the live `/admin` Race Test.
+- **90-minute clash prevention & anti-spam:** Blocks a student from joining or creating overlapping rides within 90 minutes, limits active created rides to 3, caps chat rate at 20 messages/minute (with 10-minute alert throttling), and caps reports to 10/day.
+- **HER Mode database enforcement:** Male / non-female accounts cannot query `women_only` rides via RLS, cannot create or join them even by direct UUID, and cannot switch gender after onboarding (`save_profile()`). Admins can block reported `HER_MISUSE` accounts and immediately remove them from active rides.
+- **Private Cab Safety & UPI History:** Cab plate/model and the ride host's optional account UPI QR (client-side `<canvas>` compressed, stored under RLS in `contacts`), UPI ID, and UPI Number are returned *only* to ride members via `get_ride_private_details()`, and stay permanently archived in **My rides → Past** even after completion. Every ride also includes a 1-tap **WhatsApp Family Safety Card** (with optional saved parent WhatsApp number in Profile).
+- **Cold-start / partial campus adoption:** Passive **Route Watch** alerts notify students when someone later posts a matching route, **En-route corridor matching** surfaces cabs heading farther along NH-16, and 1-tap **WhatsApp / Copy invite link** (`/?ride=<id>`) bridges existing hostel groups.
+- **Timezones:** All timestamps are stored as `timestamptz` (UTC) in Postgres and parsed/formatted in `Asia/Kolkata` (IST).
 
-### Distance, Live ETA & Cab App Integration (Why We Built It This Way)
-- **Google Maps Routes API (`v2:computeRoutes`, server-side):** Calculates real driving distance (km) and live traffic-aware travel time (`TRAFFIC_AWARE`) between campus and each airport/railway station. UniLoop uses this to display distance & ETA right on ride cards and compute a transparent smart fare estimate (`₹100 base + ₹16/km + ₹1.5/min + airport/toll allowance`, rounded to ₹50) instead of a static guess. Calls run strictly server-side (protecting the key and avoiding browser CORS limits), deduplicate identical route requests, and never auto-retry `400`/`403`/`429` errors.
-- **Why Uber & Rapido use deep links instead of live fare APIs:** Rapido has no public developer API, and Uber restricted its Ride Requests / Price Estimates API to enterprise partners. Rather than scraping (brittle and against terms), UniLoop places pre-filled **"Check in Uber"**, **"Open Rapido"**, and **"Google Maps"** buttons inside Post Ride and Ride Details — passing the exact pickup & drop-off route so students can inspect live surge pricing or book a cab in one tap.
-- **Live fare sync back to UniLoop:** After checking Uber/Rapido or booking the cab, the ride owner can tap **Update fare** inside Ride Details (`update_ride_fare()` RPC). Postgres updates the ride, recalculates every member's per-person split, notifies co-riders, and broadcasts the change over Supabase Realtime so all open UniLoop screens stay in sync automatically.
+### Google Maps & Cab App Integration Trade-Off
+- **Why Google Maps Routes + Places (server-side):** Real Visakhapatnam driving distance and live traffic duration power a transparent fare estimate (`₹100 base + ₹16/km + ₹1.5/min + airport/toll allowance`, rounded to ₹50) without exposing `GOOGLE_MAPS_API_KEY` to the browser (plus transient in-memory deduplication and a 400/403/429 error circuit breaker).
+- **Why Uber uses pre-filled deep links instead of live fare scraping:** Uber restricts its Pricing/Ride Request API to enterprise partners and scraping violates Terms of Service. UniLoop provides 1-tap pre-filled **"Check in Uber"** and **"Route in Google Maps"** buttons with pickup & drop coordinates, lets the owner sync the real fare back via **Update fare**, and prompts co-riders to **verify the final bill directly with the ride admin** before paying.
 
 ---
 
-## 4. Honest Limits & What Breaks First at 10× Scale
+## 5. Honest Limits & What Breaks First at 10× Scale
 
-- **In-app alerts only (no SMS/WhatsApp push):** If a student doesn't open the PWA before T-2h, they might miss the confirmation prompt. A future version would add Web Push (VAPID) or email reminders.
-- **Cold-start / low-adoption campus:** When only a few students use the app, a creator might sit alone. The T-3h lonely-creator warning + 1-tap shareable ride link (`/?ride=<id>`) lets them drop the link into their hostel WhatsApp group to pull in co-riders.
-- **What breaks first at 10× users (~30,000 students / peak holiday rush):**
-  1. `pg_cron` running `run_ride_jobs()` every minute loops row-by-row over rides inside the T-3h/T-2h windows; during Diwali/end-sem rush, hundreds of rides departing in the same hour could slow down a single minute tick (fix: batch `UPDATE`s + index on `(status, depart_at)` where `confirm_requested_at is null`).
-  2. Supabase Realtime free-tier concurrent connection limit (200 simultaneous clients) would be hit during peak evenings (fix: upgrade plan or poll unread count every 60s instead of holding open websockets).
-  3. Client-side filtering of up to 100 upcoming rides on `/` works great for one campus (~20–80 active rides), but at 10× scale search filters should move to server-side SQL query parameters with pagination.
+- **Notification delivery:** Uses live in-app Realtime alerts, optional browser notifications, and downloadable `.ics` calendar alarms rather than paid SMS/WhatsApp Business APIs.
+- **Email OTP rate limit without custom SMTP:** Supabase's free built-in mailer caps emails per hour (solved in production by connecting a custom SMTP provider like Resend/SES).
+- **What breaks first at 10× users (~30,000 students / holiday rush):**
+  1. **Google Maps free quota & route fan-out:** Popular campus corridors (`GITAM → VTZ Airport`) should be cached in Postgres/Redis with a 10–15 min TTL instead of per-instance memory cache.
+  2. **Supabase Realtime concurrent connections & chat fallback polling:** Free-tier Realtime connection limits and 3–6s visible-tab fallback polling would increase database load; scaling requires transaction pooling (PgBouncer), moving fully to Realtime + Web Push (VAPID), and removing fallback polling.
+  3. **`run_ride_jobs()` row loop & client-side filtering:** Batch SQL `UPDATE`s with partial indexes on `(status, depart_at)` and server-side paginated search filters would replace the current 100-ride feed query.
 
 ---
 
-## 5. Setup & Deployment Guide
+## 6. Local Setup & Deployment
 
-### Local Development
-1. Clone the repo and install dependencies:
+### Run Locally
+1. Install dependencies and run all 46 tests (runs real Postgres in memory via PGlite — no cloud account required):
    ```bash
    npm install
-   ```
-2. Run the full test suite (no Supabase account needed — runs real Postgres in memory via PGlite):
-   ```bash
    npm test
    ```
-3. Create a free project on [Supabase](https://supabase.com/).
-4. Copy `.env.example` to `.env.local` and fill in:
-   - `NEXT_PUBLIC_SUPABASE_URL` & `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Project Settings → API)
-   - `ALLOWED_EMAIL_DOMAIN` (e.g. `iith.ac.in`)
-   - `DEMO_PASSWORD` (any strong random string for the judge demo accounts)
-   - `SUPABASE_SERVICE_ROLE_KEY` & `SUPABASE_DB_URL` (Session Pooler URI, needed only for the two setup scripts below)
-5. Push the database schema, RLS policies, and `pg_cron` jobs:
+2. Create a free [Supabase](https://supabase.com/) project, copy `.env.example` to `.env.local`, and fill in:
+   - `NEXT_PUBLIC_SUPABASE_URL` & `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `ALLOWED_EMAIL_DOMAIN` (e.g. `student.gitam.edu`)
+   - `DEMO_PASSWORD` (random string for demo sandbox accounts; omit to hide demo login)
+   - `GOOGLE_MAPS_API_KEY` *(optional — enables live Google Maps Routes, Places Autocomplete & Nearby GPS)*
+   - `SUPABASE_SERVICE_ROLE_KEY` & `SUPABASE_DB_URL` *(used only by `db:setup` and `db:seed`)*
+3. Initialize all 16 Postgres migrations and seed demo accounts:
    ```bash
    npm run db:setup
-   ```
-6. Seed the isolated Demo Student & Demo Admin accounts:
-   ```bash
    npm run db:seed
    ```
-7. Start the app:
+4. Start the dev server:
    ```bash
    npm run dev
    ```
 
-### Deploy to Vercel
-1. Push this repo to GitHub and import it in [Vercel](https://vercel.com/).
-2. Add **only** these 4 environment variables in Vercel Project Settings (do **not** add `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_DB_URL` to Vercel):
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `ALLOWED_EMAIL_DOMAIN`
-   - `DEMO_PASSWORD`
-   - `GOOGLE_MAPS_API_KEY` *(optional — enables live Google Maps Routes API distance, traffic ETA & smart fare estimation; for zero-cost prototyping you can mint a free [Maps Demo Key](https://mapsplatform.google.com/maps-demo-key?utm_campaign=gmp_git_agentskills_v1))*
-3. Deploy! In Supabase Auth → Email Templates, make sure the Magic Link / OTP email template includes `{{ .Token }}` so users receive the 6-digit one-time code.
+### Deploy on Vercel
+1. Import this repository in [Vercel](https://vercel.com/) and add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `ALLOWED_EMAIL_DOMAIN`, `DEMO_PASSWORD` (optional), and `GOOGLE_MAPS_API_KEY` (optional). Do **not** add `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_DB_URL` to Vercel.
+2. In **Supabase → Authentication → URL Configuration**, set **Site URL** to your production URL (`https://uniloop-iota.vercel.app`) and add `https://uniloop-iota.vercel.app/**` to **Redirect URLs**.
 
 ---
 
-## 6. Plain-English Guide to the Main Files
+## 7. Key Files Map
 
-- **`supabase/migrations/0001_core.sql`** — The heart of the backend: all tables (`places`, `profiles`, `contacts`, `rides`, `ride_members`, `notifications`, `reports`), atomic Postgres functions (`join_ride`, `leave_ride`, `run_ride_jobs`, etc.), and Row Level Security rules.
-- **`supabase/migrations/0002_demo.sql`** — Builds and refreshes the isolated demo world for judges (`reseed_demo_data`, `refresh_demo_if_stale`).
-- **`supabase/migrations/0003_supabase_cron_realtime.sql`** — Schedules `pg_cron` to run `run_ride_jobs()` every minute and enables Realtime on `notifications`.
-- **`tests/db.test.ts` & `tests/pgdb.ts`** — Runs all SQL migrations inside an in-memory Postgres (PGlite) and verifies 18 backend rules, including two users racing for the last seat.
-- **`src/proxy.ts`** — Next.js middleware that refreshes Supabase auth cookies and redirects logged-out visitors to `/login`.
-- **`src/lib/time.ts` & `src/lib/fare.ts`** — IST (`Asia/Kolkata`) date/time formatting, fare splitting, Indian phone validation, and exact college email domain checks.
-- **`src/app/login/` & `src/app/onboarding/`** — College email OTP login, Judge Demo buttons, and one-time name + phone setup.
-- **`src/components/rides-feed-client.tsx` & `ride-card.tsx`** — Search bar (±60 min IST window) and Pinterest-inspired responsive masonry grid.
-- **`src/components/ride-detail-sheet.tsx` & `create-ride-sheet.tsx`** — Slide-up bottom sheets for posting rides, joining with success feedback, unlocking co-rider phones, confirming seats, and changing departure time.
-- **`src/components/alerts-client.tsx`** — Real-time in-app notifications with 1-tap Confirm and Accept Time actions.
-- **`src/components/admin-client.tsx` & `report-member-sheet.tsx`** — No-show/abuse reporting and the Admin moderation dashboard (uphold/dismiss reports, remove rides, block users).
+- **`supabase/migrations/0001_core.sql` – `0016_account_upi_credentials.sql`** — Complete Postgres schema (`places`, `profiles`, `contacts`, `rides`, `ride_members`, `ride_messages`, `ride_private_details`, `ride_waitlist`, `ride_watches`, `notifications`, `reports`), RLS policies, `FOR UPDATE` locking, HER Mode enforcement, cab/UPI history, and `pg_cron` jobs.
+- **`src/proxy.ts` & `src/app/auth/callback/route.ts`** — Session refresh middleware, route protection, and Supabase auth callback handler.
+- **`src/app/rides/actions.ts`, `src/app/profile/actions.ts`, `src/app/admin/actions.ts`** — Next.js Server Actions validating inputs and calling Postgres RPCs (including the `/admin` Live Race Test).
+- **`src/lib/routes.server.ts`** — Server-only Google Maps Routes API, Places API (New) Autocomplete & Nearby GPS lookup, smart fare calculation, and free-tier fallbacks.
+- **`src/components/rides-feed-client.tsx`, `create-ride-sheet.tsx`, `ride-detail-sheet.tsx`, `ride-chat.tsx`, `upi-credentials-fields.tsx`** — Mobile-first Search, Post Ride timeline, 3-tab Ride Details (`Overview`, `Cab & Pay`, `Chat`), live Realtime sync, and canvas-compressed UPI QR uploader.
+- **`tests/db.test.ts` & `tests/helpers.test.ts`** — 46 automated integration & unit tests covering concurrency locks, RLS privacy, HER Mode, chat, waitlists, luggage, UPI credentials, completion, and helper utilities.
 
 ---
 
-## 7. AI Tools Disclosure
+## 8. AI Coding Tools Disclosure
 
-This project was built with the assistance of **Google Antigravity** (AI coding assistant) for scaffolding, SQL migration authoring, React/TypeScript UI components, and automated test generation. All architecture decisions, database constraints, and edge-case tests were reviewed and verified with `vitest`, `tsc`, `eslint`, and `next build`.
+In accordance with the Lambda Hackathon rules, this project was developed with assistance from **Google Antigravity** (AI coding assistant) for scaffolding, SQL migration drafting, React/TypeScript UI implementation, and test generation. All product requirements, campus workflow design, Visakhapatnam route & safety trade-offs, live two-device QA testing, and verification (`tsc`, `eslint`, `vitest`, `next build`, and live Supabase/Vercel deployment) were directed and validated by the team.
